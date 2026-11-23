@@ -182,6 +182,7 @@ function ProLayoutView(props: ProLayoutViewProps) {
     pageLoading,
     prefixCls: customizePrefixCls,
     rootClassName,
+    searchHistoryLimit,
     setPage,
     showBreadcrumb = true,
     style,
@@ -311,7 +312,7 @@ function ProLayoutView(props: ProLayoutViewProps) {
               styles={styles}
               tools={(
                 <>
-                  <ProRouteSearch />
+                  <ProRouteSearch historyLimit={searchHistoryLimit} />
                   <ProLocaleSwitch
                     options={localeOptions}
                     value={localePreference.value}

@@ -172,7 +172,7 @@ Plain literals still work: `tag: 'Beta'` matches nothing in the locale pack and 
 
 When the header is visible, ProLayout renders the magnifying-glass button. Open search with that button or `Ctrl/Command + K`.
 
-- With an empty query, it shows only the eight most recent routes.
+- With an empty query, it shows only recent routes, keeping up to 20 by default. Set `searchHistoryLimit` to customize the limit, for example `searchHistoryLimit={50}`. Use `0` to keep no history; negative values become `0`, fractions are rounded down, and non-finite values fall back to `20`. Lowering the limit immediately trims and saves history; raising it does not restore discarded entries.
 - With a query, it filters authorized routes by the full title path and pathname and highlights every match.
 - Every result shows both its complete title hierarchy and real pathname.
 - Directories, unresolved dynamic paths, wildcards, `prompt`, `_blank`, and `ignore` branches are excluded.
@@ -225,6 +225,7 @@ With only one tab, every action is disabled. On the rightmost tab, "Close tabs t
 | router | Stable RouterCore instance created outside the React tree | `RouterCore<ProLayoutRoute>` | Required |
 | title | Application title; the document title becomes “Page title - Application title” | `string` | Required |
 | header | Logo and content rendered to the right of the global tabs | `ProLayoutHeaderConfig` | - |
+| searchHistoryLimit | Route search history limit; `0` keeps no history; supports runtime changes | `number` | `20` |
 | showBreadcrumb | Show the global breadcrumb below the tab bar | `boolean` | `true` |
 | setPage | Called when the current page title changes; receives an empty string for no match | `(pageName: string) => void` | - |
 | onPageError | Called after a page render error with the original error, React component stack, and current pathname | `ProLayoutPageErrorHandler` | - |

@@ -16,7 +16,7 @@ import type { RouterCore } from '@zby/router-core'
 import type { ProLayoutRoute } from '../types'
 
 /** 最近搜索只保留有限数量，避免长期使用后无界增长。 */
-const MAX_RECENT_ROUTE_COUNT = 8
+const MAX_RECENT_ROUTE_COUNT = 20
 /** 搜索记录不区分应用、用户或租户，统一使用固定空间。 */
 const RECENT_ROUTE_STORAGE_KEY = 'zby-pro-layout:route-search'
 /** 内容区最多使用视口高度的 80%，为 Modal 外围留出安全空间。 */
@@ -40,11 +40,14 @@ interface SearchableRoute {
 
 interface RecentRouteState {
   router: RouterCore<ProLayoutRoute>
+  limit: number
   paths: string[]
   shouldCleanStorage: boolean
 }
 
 export interface ProRouteSearchProps {
+  /** 最近路由记录上限；默认 20，0 表示不保留历史。 */
+  historyLimit?: number
   /** 生成样式类名的前缀；未传时使用 ConfigProvider.getPrefixCls('pro-layout')。 */
   prefixCls?: string
   /** 附加到搜索触发按钮上的业务类名。 */
@@ -60,8 +63,12 @@ export interface ProRouteSearchProps {
 function RouteSearch(props: ProRouteSearchProps) {
   const {
     className,
+    historyLimit = MAX_RECENT_ROUTE_COUNT,
     prefixCls: customizePrefixCls,
   } = props
+  const recentRouteLimit = Number.isFinite(historyLimit)
+    ? Math.max(0, Math.floor(historyLimit))
+    : MAX_RECENT_ROUTE_COUNT
   const { getPrefixCls } = useContext(ConfigProvider.ConfigContext)
   const prefixCls = getPrefixCls('pro-layout', customizePrefixCls)
   const intl = useIntl()
@@ -92,21 +99,23 @@ function RouteSearch(props: ProRouteSearchProps) {
   )
   const [recentRouteState, setRecentRouteState] = useState<RecentRouteState>(() => {
     const storedPaths = readRecentRoutePaths()
-    const paths = storedPaths.filter((path) => routeMap.has(path))
+    const paths = storedPaths.filter((path) => routeMap.has(path)).slice(0, recentRouteLimit)
     return {
       router,
+      limit: recentRouteLimit,
       paths,
       shouldCleanStorage: paths.length !== storedPaths.length,
     }
   })
   let recentPaths = recentRouteState.paths
 
-  if (recentRouteState.router !== router) {
-    recentPaths = recentRouteState.paths.filter((path) => routeMap.has(path))
+  if (recentRouteState.router !== router || recentRouteState.limit !== recentRouteLimit) {
+    recentPaths = recentRouteState.paths.filter((path) => routeMap.has(path)).slice(0, recentRouteLimit)
     setRecentRouteState({
       router,
+      limit: recentRouteLimit,
       paths: recentPaths,
-      shouldCleanStorage: recentPaths.length !== recentRouteState.paths.length,
+      shouldCleanStorage: recentRouteState.shouldCleanStorage || recentPaths.length !== recentRouteState.paths.length,
     })
   }
 
@@ -212,9 +221,9 @@ function RouteSearch(props: ProRouteSearchProps) {
       const nextPaths = [
         item.path,
         ...current.paths.filter((path) => path !== item.path),
-      ].slice(0, MAX_RECENT_ROUTE_COUNT)
+      ].slice(0, recentRouteLimit)
       saveRecentRoutePaths(nextPaths)
-      return { router, paths: nextPaths, shouldCleanStorage: false }
+      return { router, limit: recentRouteLimit, paths: nextPaths, shouldCleanStorage: false }
     })
     // jumpTo 会复用已经打开的页签，或按 RouterCore 规则创建新页签。
     router.jumpTo(item.path)
@@ -224,13 +233,13 @@ function RouteSearch(props: ProRouteSearchProps) {
   /** 删除一条最近记录，不影响当前路由和已经打开的页签。 */
   const removeRecentRoute = (item: SearchableRoute) => {
     const nextPaths = recentPaths.filter((path) => path !== item.path)
-    setRecentRouteState({ router, paths: nextPaths, shouldCleanStorage: false })
+    setRecentRouteState({ router, limit: recentRouteLimit, paths: nextPaths, shouldCleanStorage: false })
     saveRecentRoutePaths(nextPaths)
   }
 
   /** 清空全部最近记录。 */
   const clearRecentRoutes = () => {
-    setRecentRouteState({ router, paths: [], shouldCleanStorage: false })
+    setRecentRouteState({ router, limit: recentRouteLimit, paths: [], shouldCleanStorage: false })
     saveRecentRoutePaths([])
   }
 
@@ -523,7 +532,7 @@ function readRecentRoutePaths(): string[] {
 
     return Array.from(new Set(
       value.filter((item): item is string => typeof item === 'string' && item.length > 0),
-    )).slice(0, MAX_RECENT_ROUTE_COUNT)
+    ))
   } catch {
     return []
   }

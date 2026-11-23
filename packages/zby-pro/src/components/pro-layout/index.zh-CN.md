@@ -173,7 +173,7 @@ function PlatformLayout() {
 
 有顶栏时，放大镜按钮由 ProLayout 自己渲染。点击按钮或按 `Ctrl/Command + K` 打开搜索。
 
-- 未输入时只展示最近搜索，最多保留 8 条。
+- 未输入时只展示最近搜索，默认最多保留 20 条，可通过 `searchHistoryLimit` 调整，例如 `searchHistoryLimit={50}`。设为 `0` 不保留历史；负数按 `0` 处理，小数向下取整，非有限数回退为 `20`。调小上限会立即裁剪并保存，调大不会恢复已移除的记录。
 - 输入后按权限路由的完整标题路径和 pathname 过滤，并高亮所有匹配文字。
 - 每条结果同时展示完整标题层级与真实 pathname。
 - 目录、动态占位路径、通配符、`prompt`、`_blank` 和 `ignore` 分支不会进入结果。
@@ -226,6 +226,7 @@ export function OrderPage() {
 | router | 在 React 树外创建的稳定 RouterCore 实例 | `RouterCore<ProLayoutRoute>` | 必填 |
 | title | 应用标题；页面存在标题时浏览器标题为“页面标题 - 应用标题” | `string` | 必填 |
 | header | Logo 与页签栏右侧扩展内容 | `ProLayoutHeaderConfig` | - |
+| searchHistoryLimit | 路由搜索历史上限；`0` 不保留历史，支持运行时调整 | `number` | `20` |
 | showBreadcrumb | 是否在页签栏下方显示全局面包屑 | `boolean` | `true` |
 | setPage | 当前页面标题变化后的通知；无匹配页面时传入空字符串 | `(pageName: string) => void` | - |
 | onPageError | 页面渲染异常后的通知；接收原始异常、React 组件栈和当前 pathname | `ProLayoutPageErrorHandler` | - |

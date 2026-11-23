@@ -462,6 +462,83 @@ describe('ReactRouterProLayout', () => {
     expect(JSON.parse(window.localStorage.getItem(recentStorageKey) || '[]')).toEqual([])
   })
 
+  it.each([
+    [undefined, 20],
+    [25, 25],
+    [2, 2],
+    [0, 0],
+    [-1, 0],
+    [2.9, 2],
+    [Number.NaN, 20],
+    [Number.POSITIVE_INFINITY, 20],
+  ])('搜索历史上限 %s 在恢复记录时保留 %s 条', async (historyLimit, expectedCount) => {
+    const storageKey = 'zby-pro-layout:route-search'
+    const paths = Array.from({ length: 30 }, (_, index) => `/history/${index}`)
+    const router = createRouterCore<ProLayoutRoute>({
+      routes: paths.map((path) => ({ path, title: path, element: DashboardPage })),
+      defaultRedirectPath: paths[0],
+      storageAdapter: false,
+    })
+    window.localStorage.setItem(storageKey, JSON.stringify(paths))
+    const view = render(
+      <MemoryRouter initialEntries={[paths[0]]}>
+        <RouterCoreProvider router={router}>
+          <ProRouteSearch historyLimit={historyLimit} />
+        </RouterCoreProvider>
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '搜索页面（Ctrl+K）' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.querySelectorAll('[cmdk-item]')).toHaveLength(expectedCount)
+    expect(JSON.parse(window.localStorage.getItem(storageKey) || '[]'))
+      .toEqual(paths.slice(0, expectedCount))
+    view.unmount()
+    window.localStorage.removeItem(storageKey)
+  })
+
+  it('布局透传历史上限，搜索新增去重且动态调整时同步裁剪记录', async () => {
+    const storageKey = 'zby-pro-layout:route-search'
+    const router = createTestRouter()
+    window.localStorage.setItem(storageKey, JSON.stringify(['/dashboard', '/orders/list']))
+    const layout = (limit: number) => (
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <ReactRouterProLayout
+          router={router}
+          title="数字化平台"
+          searchHistoryLimit={limit}
+          configProvider={{ theme: { token: { motion: false } } }}
+        />
+      </MemoryRouter>
+    )
+    const view = render(layout(2))
+    await screen.findByTestId('dashboard-page')
+    const selectDashboard = async () => {
+      fireEvent.click(screen.getByRole('button', { name: '搜索页面（Ctrl+K）' }))
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: '/dashboard' } })
+      fireEvent.click(within(dialog).getByRole('option'))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    view.rerender(layout(1))
+    expect(JSON.parse(window.localStorage.getItem(storageKey) || '[]')).toEqual(['/dashboard'])
+    view.rerender(layout(2))
+    expect(JSON.parse(window.localStorage.getItem(storageKey) || '[]')).toEqual(['/dashboard'])
+    // 重新加载历史后通过搜索选择，验证新增时按上限裁剪和去重。
+    view.unmount()
+    window.localStorage.setItem(storageKey, JSON.stringify(['/orders/list']))
+    const nextView = render(layout(1))
+    await screen.findByTestId('dashboard-page')
+    await selectDashboard()
+    expect(JSON.parse(window.localStorage.getItem(storageKey) || '[]')).toEqual(['/dashboard'])
+    await selectDashboard()
+    expect(JSON.parse(window.localStorage.getItem(storageKey) || '[]')).toEqual(['/dashboard'])
+    nextView.rerender(layout(0))
+    await selectDashboard()
+    expect(JSON.parse(window.localStorage.getItem(storageKey) || '[]')).toEqual([])
+    nextView.unmount()
+    window.localStorage.removeItem(storageKey)
+  })
+
   it('RouterCore 路由表变化后清理失效的最近搜索记录', async () => {
     const recentStorageKey = 'zby-pro-layout:route-search'
     window.localStorage.setItem(

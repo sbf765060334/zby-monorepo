@@ -175,6 +175,8 @@ export interface ProLayoutProps {
   title: ProLayoutTitle
   /** 顶部 Logo 与页签栏右侧的业务扩展内容。语言和主题按钮由布局自己渲染。 */
   header?: ProLayoutHeaderConfig
+  /** 路由搜索历史上限，默认 20；0 或负数不保留历史，小数向下取整，非有限数回退默认值。 */
+  searchHistoryLimit?: number
   /**
    * 可选语言。省略时使用 zh-CN、en-US、vi-VN、my-MM，文案只有 ProLayout 自带语言包。
    * 传入后顶栏只显示这里的语言。
