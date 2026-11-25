@@ -1,5 +1,11 @@
 # @zby/ui
 
+## 0.5.2
+
+### Patch Changes
+
+- 66b8707: 修复 Table 容器阴影伪元素向下溢出边框宽度，导致 overflow: auto 的父容器出现多余纵向滚动条的问题；保留固定单元格阴影跨越行分隔线的补偿。
+
 ## 0.5.1
 
 ### Patch Changes

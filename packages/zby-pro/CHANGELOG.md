@@ -1,5 +1,12 @@
 # @zby/pro
 
+## 5.2.1
+
+### Patch Changes
+
+- Updated dependencies [66b8707]
+  - @zby/ui@0.5.2
+
 ## 5.2.0
 
 ### Minor Changes
