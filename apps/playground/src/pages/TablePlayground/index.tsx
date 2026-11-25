@@ -24,6 +24,7 @@ import SizeExample from './examples/SizeExample'
 import SortFilterExample from './examples/SortFilterExample'
 import StickyHeaderExample from './examples/StickyHeaderExample'
 import SummaryExample from './examples/SummaryExample'
+import ShadowOverflowExample from './examples/ShadowOverflowExample'
 import UncontrolledHighlightExample from './examples/UncontrolledHighlightExample'
 
 export default function TablePlayground() {
@@ -38,6 +39,7 @@ export default function TablePlayground() {
       >
         <PlaygroundGrid columns={1}>
           <BasicTableExample />
+          <ShadowOverflowExample />
           <FillTableExample />
           <FillPaginationExample />
         </PlaygroundGrid>

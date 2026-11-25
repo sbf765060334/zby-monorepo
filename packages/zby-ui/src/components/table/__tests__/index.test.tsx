@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { createCache, extractStyle, StyleProvider } from '@ant-design/cssinjs'
+import theme from 'antd/es/theme'
 import { _rs } from '@rc-component/resize-observer'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { ZbyIntlProvider } from '@zby/intl'
@@ -2429,4 +2431,51 @@ describe('Table', () => {
     expect(container.querySelector('.ant-table-tbody-virtual')).not.toBeNull()
     expect(container.textContent).toContain('Merged group')
   })
+})
+
+describe('Table shadow boundaries', () => {
+  // jsdom has no layout engine; assert on the actual emitted pseudo-element CSS.
+  // Browser geometry is covered by the overflow regression fixture.
+  for (const size of ['large', 'medium', 'small'] as const) {
+    for (const dark of [false, true]) {
+      for (const lineWidth of [0, 1, 3]) {
+        it(`contains container shadows: ${size}, dark=${dark}, lineWidth=${lineWidth}`, () => {
+          const cache = createCache()
+          render(
+            <StyleProvider cache={cache}>
+              <ConfigProvider theme={{
+                algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
+                token: { lineWidth },
+              }}
+              >
+                <Table
+                  size={size}
+                  pagination={false}
+                  columns={[{ dataIndex: 'name', title: 'Name' }]}
+                  dataSource={[{ key: 1, name: 'Alpha' }, { key: 2, name: 'Beta' }]}
+                />
+              </ConfigProvider>
+            </StyleProvider>,
+          )
+
+          const rules = [...extractStyle(cache, { plain: true }).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+          const containerShadow = rules.find(([, selector, declarations]) =>
+            selector.includes('.ant-table-container:before') &&
+            selector.includes('.ant-table-container:after') &&
+            declarations.includes('position:absolute'),
+          )
+          expect(containerShadow).toBeDefined()
+          expect(containerShadow![2]).toMatch(/(?:^|;)bottom:0(?:px)?;/)
+
+          // The negative inset is still needed to bridge fixed cells' bottom borders.
+          const cellShadow = rules.find(([, selector, declarations]) =>
+            selector.includes('.ant-table-cell-fix:after') &&
+            declarations.includes('position:absolute'),
+          )
+          expect(cellShadow).toBeDefined()
+          expect(cellShadow![2]).toMatch(/bottom:calc\([^;]*\* -1\);/)
+        })
+      }
+    }
+  }
 })

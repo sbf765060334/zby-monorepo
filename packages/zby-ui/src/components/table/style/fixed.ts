@@ -67,6 +67,9 @@ const genFixedStyle: GenerateStyle<TableToken, CSSObject> = (token) => {
 
         '&:before, &:after': {
           ...sharedShadowStyle,
+          // Only cell shadows need to bridge their bottom border. The container
+          // already includes those borders; extending it adds scrollable overflow.
+          bottom: 0,
           zIndex: `calc(var(--columns-count) * 2 + ${zIndexTableFixed} + 1)`,
         },
 
