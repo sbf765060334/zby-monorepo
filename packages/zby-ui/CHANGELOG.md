@@ -1,5 +1,13 @@
 # @zby/ui
 
+## 0.6.0
+
+### Minor Changes
+
+- 8c9459e: 为 Table 和 ProTable 的自定义 summary 增加显示列上下文及公开类型，提供应用列可见性、顺序、固定和视图配置后的业务叶子与系统列索引。自动协调列宽填充和滚动条空间，保留单参数回调、旧自定义单元格及 Fragment 的兼容性，并在普通数据更新时稳定上下文引用。
+
+  补充列设置、视图保存恢复、动态行选择、展开列、分组、固定合计及列宽拖拽的回归测试与中英文文档，同时修正项目 ESLint 和 TypeScript 检查中的类型声明、测试类型、项目引用及 ES2020 兼容问题。
+
 ## 0.5.2
 
 ### Patch Changes
@@ -22,7 +30,7 @@
 - src/index.ts：从包入口导出 getTableScrollX
 - table/index.zh-CN.md：说明 getTableScrollX 只给普通列表使用
 - table/index.en-US.md：说明 getTableScrollX 只给普通列表使用
-- table/__tests__/getTableScrollX.test.ts：覆盖列宽累加、默认宽度和占位列
+- table/**tests**/getTableScrollX.test.ts：覆盖列宽累加、默认宽度和占位列
 
 ## 0.4.0
 
