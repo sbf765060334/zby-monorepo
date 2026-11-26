@@ -13,8 +13,6 @@ import { clsx } from 'clsx'
 import { SortableList } from '../../pro-sortable-list'
 import { restrictToFirstScrollableAncestor } from '../../pro-sortable-list/restrict-transform'
 import { getColumnReorderRejection } from './column-reorder'
-
-const columnDragModifiers = [restrictToFirstScrollableAncestor]
 import type { ProTableColumnPreference } from '../interface'
 import type { ProTableColumnDefinition } from '../utils/columns'
 import {
@@ -24,6 +22,8 @@ import {
   sortVisibleColumnPreferences,
   updateColumnPreference,
 } from '../utils/field-config'
+
+const columnDragModifiers = [restrictToFirstScrollableAncestor]
 
 type ColumnSettingsPanelProps = {
   definitions: ProTableColumnDefinition[]
@@ -217,7 +217,8 @@ export function ColumnSettingsPanel({
   }
 
   const commitRowPatch = (key: string, patch: Partial<ProTableColumnPreference>) => {
-    if (Object.hasOwn(patch, 'pin')) {
+    // eslint-disable-next-line e18e/prefer-object-has-own -- current TS lib target does not expose Object.hasOwn
+    if (Object.prototype.hasOwnProperty.call(patch, 'pin')) {
       onChange(applyVisibleColumnPin(value, key, patch.pin ?? null))
       return
     }

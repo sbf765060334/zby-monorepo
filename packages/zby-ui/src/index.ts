@@ -62,6 +62,7 @@ export type {
   ScrollAreaWheelBehavior,
 } from './components/scroll-area'
 export { default as Table, getTableScrollX } from './components/table'
+export type { TableSummaryColumn, TableSummaryContext, TableSummaryDataColumn, TableSummarySystemColumn } from './components/table'
 export type {
   ColumnProps as TableColumnProps,
   TableColumnGroupType,

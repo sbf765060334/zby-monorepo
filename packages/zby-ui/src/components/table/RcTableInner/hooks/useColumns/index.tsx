@@ -13,6 +13,7 @@ import type {
   TriggerEventHandler,
 } from '../../interface';
 import { INTERNAL_COL_DEFINE } from '../../utils/legacyUtil';
+import { INTERNAL_SUMMARY_PLACEHOLDER } from '../../interface';
 import useWidthColumns from './useWidthColumns';
 
 export function convertChildrenToColumns<RecordType>(
@@ -41,17 +42,18 @@ function filterHiddenColumns<RecordType>(
 ): ColumnsType<RecordType> {
   return columns
     .filter(column => column && typeof column === 'object' && !column.hidden)
-    .map(column => {
+    .flatMap(column => {
       const subColumns = (column as ColumnGroupType<RecordType>).children;
 
       if (subColumns && subColumns.length > 0) {
-        return {
+        const children = filterHiddenColumns(subColumns);
+        return children.length ? [{
           ...column,
-          children: filterHiddenColumns(subColumns),
-        };
+          children,
+        }] : [];
       }
 
-      return column;
+      return [column];
     });
 }
 
@@ -61,7 +63,7 @@ export function flatColumns<RecordType>(
 ): ColumnType<RecordType>[] {
   return columns
     .filter(column => column && typeof column === 'object')
-    .reduce((list, column, index) => {
+    .reduce<ColumnType<RecordType>[]>((list, column, index) => {
       const { fixed } = column;
       const parsedFixed =
         fixed === true || fixed === 'left' ? 'start' : fixed === 'right' ? 'end' : fixed;
@@ -238,7 +240,7 @@ function useColumns<RecordType>(
 
     return baseColumns.filter(col => col !== EXPAND_COLUMN);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandable, baseColumns, getRowKey, expandedKeys, expandIcon, direction, expandedRowOffset]);
+  }, [expandable, baseColumns, getRowKey, expandedKeys, expandIcon, direction, expandedRowOffset, columnTitle, rowExpandable, expandIconColumnIndex, expandRowByClick, columnWidth, fixed]);
 
   // ========================= Transform ========================
   const mergedColumns = React.useMemo(() => {
@@ -252,6 +254,7 @@ function useColumns<RecordType>(
       finalColumns = [
         {
           render: () => null,
+          [INTERNAL_SUMMARY_PLACEHOLDER]: true,
         },
       ];
     }

@@ -237,7 +237,12 @@ describe('resolveInlineSearchControlStyle', () => {
     }
 
     const measure = (value: string[]) => resolveInlineSearchControlStyle('select', { mode: 'tags' }, value, token, 'Select')
-    expect(measure(['12', '232323']).width).toBeGreaterThan(measure(['12']).width as number)
+    const narrowWidth = measure(['12'])?.width
+    const wideWidth = measure(['12', '232323'])?.width
+    if (typeof narrowWidth !== 'number' || typeof wideWidth !== 'number') {
+      throw new TypeError('Expected numeric measured widths')
+    }
+    expect(wideWidth).toBeGreaterThan(narrowWidth)
     expect(resolveInlineSearchControlStyle('select', { mode: 'tags', style: { width: 280 } }, ['12'], token, 'Select'))
       .toEqual({ width: 280 })
   })

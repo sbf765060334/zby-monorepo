@@ -229,7 +229,7 @@ describe('formatColumnValue', () => {
         <PercentColorSample value={12.5} />
       </ConfigProvider>,
     )
-    expect(positive.container.querySelector('span:not([data-testid])')?.style.color).toBe(
+    expect(positive.container.querySelector<HTMLSpanElement>('span:not([data-testid])')?.style.color).toBe(
       positive.getByTestId('error').textContent,
     )
     positive.unmount()
@@ -239,7 +239,7 @@ describe('formatColumnValue', () => {
         <PercentColorSample value={-3} />
       </ConfigProvider>,
     )
-    expect(negative.container.querySelector('span:not([data-testid])')?.style.color).toBe(
+    expect(negative.container.querySelector<HTMLSpanElement>('span:not([data-testid])')?.style.color).toBe(
       negative.getByTestId('success').textContent,
     )
     negative.unmount()
@@ -249,7 +249,7 @@ describe('formatColumnValue', () => {
         <PercentColorSample value={0} />
       </ConfigProvider>,
     )
-    expect(zero.container.querySelector('span:not([data-testid])')?.style.color).toBe(
+    expect(zero.container.querySelector<HTMLSpanElement>('span:not([data-testid])')?.style.color).toBe(
       zero.getByTestId('secondary').textContent,
     )
   })

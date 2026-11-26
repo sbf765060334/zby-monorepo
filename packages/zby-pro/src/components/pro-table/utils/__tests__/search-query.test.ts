@@ -44,7 +44,7 @@ describe('isSearchValueEqual', () => {
 describe('pickSearchQuery', () => {
   it('keeps only valued fields that differ from defaultQuery', () => {
     expect(
-      pickSearchQuery(
+      pickSearchQuery<{ status: string; owner: string; urgent: boolean }>(
         { status: 'pending', owner: 'Ada', urgent: false },
         filters,
         { status: 'all', owner: 'Ada' },

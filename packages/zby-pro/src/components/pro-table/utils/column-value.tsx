@@ -44,6 +44,7 @@ type ObjectValueTypeConfig = {
 }
 
 export type FormatColumnValueOptions = {
+  locale?: string
   emptyText?: ReactNode | false
   messages?: ProTableColumnValueMessages
   getIndexPage?: () => {

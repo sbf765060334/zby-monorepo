@@ -479,9 +479,9 @@ export function createRouterTabs<Route extends RouterRoute>(
     closingTabKeys.add(tabKey)
     try {
       // 组合关闭自己带着最终地址，不先把后台页打开。普通关闭和批量关闭要先让用户看到这一页。
-      const shouldPresent = hasBeforeCloseHook(tabKey)
-        && getState().activeTabKey !== tabKey
-        && (!transaction?.navigation || transaction.onlyWhenActive)
+      const shouldPresent = hasBeforeCloseHook(tabKey) &&
+        getState().activeTabKey !== tabKey &&
+        (!transaction?.navigation || transaction.onlyWhenActive)
       if (shouldPresent) {
         const presented = activateTabForClose(tabKey)
         if (!(typeof presented === 'boolean' ? presented : await presented))
@@ -522,8 +522,8 @@ export function createRouterTabs<Route extends RouterRoute>(
       }
       // onlyWhenActive 要等守卫结束后再看。等待期间变成活动页就改走 anchor，
       // 仍然是后台页则忽略这次导航，当场删除。
-      const useTransactionNavigation = Boolean(transaction?.navigation)
-        && (isActive || !transaction?.onlyWhenActive)
+      const useTransactionNavigation = Boolean(transaction?.navigation) &&
+        (isActive || !transaction?.onlyWhenActive)
       if (useTransactionNavigation && transaction?.canCommit && !transaction.canCommit())
         return false
       const closedIndex = state.tabs.findIndex((tab) => tab.key === tabKey)

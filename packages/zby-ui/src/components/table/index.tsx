@@ -23,5 +23,6 @@ export { getTableCellHoverClassNames, getTableRowHoverRevealClassName }
 export type { TableCellHoverClassNames } from './util'
 export type { Reference as TableRef } from './RcTableInner'
 export type { TablePaginationConfig, TableProps }
+export type { TableSummaryColumn, TableSummaryContext, TableSummaryDataColumn, TableSummarySystemColumn } from './RcTableInner/Footer/summaryColumns'
 
 export default Table

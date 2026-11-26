@@ -9,7 +9,7 @@ import ConfigProvider from 'antd/es/config-provider'
 import * as React from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import Table, { type ColumnResizeWidths } from '../index'
+import Table, { type ColumnResizeWidths, type TableProps } from '../index'
 import { zbyUiIntlResources } from '../../../locale/intl-resources'
 
 const OriginalResizeObserver = globalThis.ResizeObserver
@@ -154,6 +154,7 @@ afterEach(() => {
 interface RowData {
   id: number
   name: string
+  children?: RowData[]
 }
 
 const data: RowData[] = [
@@ -209,6 +210,217 @@ const columns = [
 ]
 
 describe('Table', () => {
+  it('keeps summary context stable for sortable/filterable headers when only data changes', () => {
+    const summary = vi.fn<NonNullable<TableProps<RowData>['summary']>>(() => null)
+    const sortableColumns = [{ ...columns[0], sorter: true, filters: [{ text: 'One', value: 1 }] }, columns[1]]
+    const { rerender } = render(<Table<RowData> rowKey="id" pagination={false} dataSource={data} columns={sortableColumns} summary={summary} />)
+    const initialContext = summary.mock.lastCall?.[1]
+    rerender(<Table<RowData> rowKey="id" pagination={false} dataSource={[...data]} columns={sortableColumns} summary={summary} />)
+    expect(summary.mock.lastCall?.[1]).toBe(initialContext)
+    expect(initialContext?.leafColumns[0].title).toBe('ID')
+    rerender(
+      <Table<RowData>
+        rowKey="id"
+        pagination={false}
+        dataSource={data}
+        columns={[{ ...sortableColumns[0], title: 'Identifier' }, columns[1]]}
+        summary={summary}
+      />,
+    )
+    expect(summary.mock.lastCall?.[1]).not.toBe(initialContext)
+    expect(summary.mock.lastCall?.[1].leafColumns[0].title).toBe('Identifier')
+  })
+
+  it('synchronizes body and summary widths during dragging and commits the context on release', () => {
+    const rafQueue: FrameRequestCallback[] = []
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      rafQueue.push(callback)
+      return rafQueue.length
+    })
+    const summary = vi.fn<NonNullable<TableProps<RowData>['summary']>>((_rows, context) => (
+      <Table.Summary fixed>
+        <Table.Summary.Row>
+          {context.columns.map((column) => <Table.Summary.Cell key={column.key} index={column.index}>{String(column.key)}</Table.Summary.Cell>)}
+        </Table.Summary.Row>
+      </Table.Summary>
+    ))
+    const { container } = render(
+      <Table<RowData>
+        rowKey="id"
+        pagination={false}
+        dataSource={data}
+        columns={columns}
+        columnResize
+        scroll={{ y: 120 }}
+        summary={summary}
+      />,
+    )
+    const handle = container.querySelector<HTMLElement>('.ant-table-cell-resize-handle')!
+    fireEvent.pointerDown(handle, { clientX: 100, pointerId: 1 })
+    fireEvent.pointerMove(document, { clientX: 140, pointerId: 1 })
+    act(() => rafQueue.splice(0).forEach((callback) => callback(0)))
+    expect(container.querySelector<HTMLElement>('.ant-table-body col')?.style.width).toBe('160px')
+    expect(container.querySelector<HTMLElement>('div.ant-table-summary col')?.style.width).toBe('160px')
+    fireEvent.pointerUp(document, { clientX: 140, pointerId: 1 })
+    expect(summary.mock.lastCall?.[1].leafColumns[0].width).toBe(160)
+  })
+
+  it.each([false, true])('preserves keyed Fragment scopes in summary rows with columnResize=%s', (columnResize) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { container } = render(
+      <Table<RowData>
+        rowKey="id"
+        pagination={false}
+        dataSource={data}
+        columns={columns}
+        columnResize={columnResize}
+        summary={(_rows, context) => (
+          <Table.Summary.Row>
+            {context.columns.map((column) => (
+              <React.Fragment key={column.key}>
+                <Table.Summary.Cell key="total" index={column.index}>{String(column.key)}</Table.Summary.Cell>
+              </React.Fragment>
+            ))}
+          </Table.Summary.Row>
+        )}
+      />,
+    )
+    expect(container.querySelectorAll('tfoot td')).toHaveLength(columnResize ? 3 : 2)
+    expect(errors.mock.calls.filter((args) => args.some((value) => String(value).includes('same key')))).toHaveLength(0)
+  })
+
+  it.each(['component', 'td'] as const)('preserves legacy summary %s children that already span the resize spacer', (kind) => {
+    function TotalCells() {
+      return <Table.Summary.Cell index={0} colSpan={3}>Legacy total</Table.Summary.Cell>
+    }
+    const { container } = render(
+      <Table<RowData>
+        rowKey="id"
+        pagination={false}
+        dataSource={data}
+        columns={columns}
+        columnResize
+        summary={() => (
+          <Table.Summary.Row>
+            {kind === 'component' ? <TotalCells /> : <td colSpan={3}>Legacy total</td>}
+          </Table.Summary.Row>
+        )}
+      />,
+    )
+    expect(container.querySelectorAll('tfoot td')).toHaveLength(1)
+    expect(container.querySelector('tfoot td')?.getAttribute('colspan')).toBe('3')
+  })
+
+  it.each([false, 'top', 'bottom'] as const)('keeps summary=%s aligned during horizontal/vertical scrolling without duplicate scrollbar cells', (fixed) => {
+    mockScrollbarProbe()
+    const { container } = render(
+      <Table<RowData>
+        rowKey="id"
+        pagination={false}
+        columns={columns}
+        dataSource={data}
+        scroll={{ x: 1000, y: 200 }}
+        summary={(_rows, context) => (
+          <Table.Summary fixed={fixed}>
+            <Table.Summary.Row>
+              {context.columns.map((column) => <Table.Summary.Cell key={column.key} index={column.index}>{String(column.key)}</Table.Summary.Cell>)}
+            </Table.Summary.Row>
+          </Table.Summary>
+        )}
+      />,
+    )
+    const cells = container.querySelectorAll('tfoot td')
+    expect(cells).toHaveLength(2)
+    expect(cells[1].getAttribute('colspan')).toBe(fixed ? '2' : null)
+    const body = container.querySelector<HTMLElement>('.ant-table-body')!
+    expect(body.style.maxHeight).toBe('200px')
+    fireEvent.scroll(body, { target: { scrollLeft: 100, scrollTop: 50 } })
+    expect(container.querySelector<HTMLElement>('.ant-table-header')?.scrollLeft).toBe(100)
+    if (fixed === 'bottom') expect(container.querySelector<HTMLElement>('div.ant-table-summary')?.scrollLeft).toBe(100)
+  })
+
+  it('does not duplicate a resize spacer covered by a merged summary cell', () => {
+    const { container } = render(
+      <Table<RowData>
+        rowKey="id"
+        pagination={false}
+        dataSource={data}
+        columnResize
+        columns={[columns[0], { ...columns[1], fixed: 'right' }]}
+        summary={(_rows, context) => (
+          <Table.Summary.Row>
+            <>
+              <Table.Summary.Cell
+                index={context.columns[0].index}
+                colSpan={context.columns[1].index - context.columns[0].index + 1}
+              >Total
+              </Table.Summary.Cell>
+            </>
+          </Table.Summary.Row>
+        )}
+      />,
+    )
+    expect(container.querySelectorAll('tfoot td')).toHaveLength(1)
+    expect(container.querySelector('tfoot td')?.getAttribute('colspan')).toBe('3')
+  })
+
+  it('omits empty groups and embedded tree expand icons from summary leaves', () => {
+    const summary = vi.fn<NonNullable<TableProps<RowData>['summary']>>(() => null)
+    render(
+      <Table<RowData>
+        rowKey="id"
+        pagination={false}
+        columns={[{ title: 'Hidden group', children: [{ ...columns[0], hidden: true }] }, columns[1]]}
+        dataSource={[{ ...data[0], children: [data[1]] }]}
+        summary={summary}
+      />,
+    )
+    expect(summary.mock.lastCall?.[1].columns.map((column) => column.type)).toEqual(['data'])
+    expect(summary.mock.lastCall?.[1].leafColumns[0].dataIndex).toBe('name')
+  })
+
+  it('maps summary cells to current leaves including system columns and manages resize filler', () => {
+    const { container, rerender } = render(
+      <Table<RowData>
+        rowKey="id"
+        pagination={false}
+        columnResize
+        rowSelection={{ fixed: true }}
+        columns={[
+          { key: 'group', title: 'Group', children: [
+            { key: 'id', dataIndex: 'id', title: 'ID', width: 120, hidden: true },
+            { key: 'name', dataIndex: 'name', title: 'Name', width: 80, fixed: 'right' },
+          ] },
+        ]}
+        dataSource={data}
+        summary={(_rows, context) => (
+          <Table.Summary fixed>
+            <Table.Summary.Row>
+              {context.columns.map((column) => (
+                <Table.Summary.Cell key={column.key} index={column.index}>
+                  {column.type === 'data' ? String(column.dataIndex) : column.type}
+                </Table.Summary.Cell>
+              ))}
+            </Table.Summary.Row>
+          </Table.Summary>
+        )}
+      />,
+    )
+    const cells = () => Array.from(container.querySelectorAll('tfoot td'))
+    expect(cells().map((cell) => cell.textContent)).toEqual(['selection', '', 'name'])
+    expect(cells()[2].className).toContain('fix-end')
+    rerender(
+      <Table<RowData>
+        rowKey="id"
+        columns={columns}
+        dataSource={[]}
+        pagination={false}
+        summary={(rows) => <Table.Summary.Row><Table.Summary.Cell index={0}>{rows.length}</Table.Summary.Cell></Table.Summary.Row>}
+      />,
+    )
+    expect(cells().map((cell) => cell.textContent)).toEqual(['0'])
+  })
+
   it('gives body cells the table background from the wrapper', () => {
     render(
       <Table<RowData>

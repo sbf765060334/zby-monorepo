@@ -34,6 +34,10 @@ export type {
   ProTableTreeSelectTagTextResolverConfig,
 } from './utils'
 export type {
+  ProTableSummaryContext,
+  ProTableSummaryColumn,
+  ProTableSummaryDataColumn,
+  ProTableSummarySystemColumn,
   ProTableActionInfo,
   ProTableActionItem,
   ProTableActionTooltip,

@@ -18,7 +18,7 @@ export default function CustomPopoverExample() {
       <ActionText
         actionsVisibleOn="self-hover"
         actionsVisible={open}
-        actions={
+        actions={(
           <Popover
             trigger="click"
             open={open}
@@ -26,7 +26,7 @@ export default function CustomPopoverExample() {
               setOpen(next)
               if (next) setDraft(name)
             }}
-            content={
+            content={(
               <Space orientation="vertical" style={{ width: 240 }}>
                 <Input
                   value={draft}
@@ -44,11 +44,11 @@ export default function CustomPopoverExample() {
                   确定
                 </Button>
               </Space>
-            }
+            )}
           >
             <ActionIcon size="small" icon={<EditOutlined />} aria-label="编辑" />
           </Popover>
-        }
+        )}
       >
         {name}
       </ActionText>

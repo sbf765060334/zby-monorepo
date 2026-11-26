@@ -9,6 +9,7 @@ import { ConfigProvider } from 'antd'
 import { zbyProIntlResources } from '../../../../locale/intl-resources'
 import type { ProTableColumnPreference, ProTableFilterPreference } from '../../interface'
 import { TableSettings } from '../TableSettings'
+import type { TableSettingsProps } from '../TableSettings'
 
 class TestResizeObserver implements ResizeObserver {
   observe() {}
@@ -46,7 +47,7 @@ const definitions = [
   {
     key: 'name',
     label: '名称',
-    defaultPreference: { visible: true, order: 0, pin: null as const, width: 120 },
+    defaultPreference: { visible: true, order: 0, pin: null, width: 120 },
   },
 ]
 
@@ -62,12 +63,12 @@ function renderTableSettings({
   open = true,
   columnPreferences = [{ key: 'name', visible: true, order: 0, pin: null, width: 120 }],
   filterPreferences = [{ key: 'status', placement: 'row' as const, order: 0 }],
-  onApply = vi.fn(),
+  onApply = vi.fn<TableSettingsProps<Record<string, unknown>>['onApply']>(),
 }: {
   open?: boolean
   columnPreferences?: ProTableColumnPreference[]
   filterPreferences?: ProTableFilterPreference[]
-  onApply?: ReturnType<typeof vi.fn>
+  onApply?: TableSettingsProps<Record<string, unknown>>['onApply']
 } = {}) {
   return render(
     <ZbyIntlProvider locale="zh-CN" resources={zbyProIntlResources}>

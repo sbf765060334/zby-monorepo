@@ -73,12 +73,12 @@ describe('ActionText', () => {
   it('renders text and custom actions', () => {
     const { container } = render(
       <ActionText
-        actions={
+        actions={(
           <>
             <ActionIcon size="small" icon={<CopyOutlined />} aria-label="Copy" />
             <ActionIcon size="small" icon={<EditOutlined />} aria-label="Edit" />
           </>
-        }
+        )}
       >
         Shop name
       </ActionText>,

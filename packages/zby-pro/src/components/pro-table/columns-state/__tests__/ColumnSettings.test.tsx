@@ -58,7 +58,7 @@ const definitions = [
   {
     key: 'name',
     label: '名称',
-    defaultPreference: { visible: true, order: 0, pin: null as const, width: 120 },
+    defaultPreference: { visible: true, order: 0, pin: null, width: 120 },
   },
 ]
 

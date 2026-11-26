@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { cancelProTableControllerRequests, consumeProTableQueryOverlay, createProTableController } from '../controller'
+import type { ProTableQueryRequest } from '../interface'
 
 type Row = { id: string; status: string }
 type Query = { status?: string }
@@ -63,7 +64,7 @@ describe('createProTableController', () => {
   })
 
   it('uses data length as total when the list response omits total', async () => {
-    const queryRequest = vi.fn(async () => ({
+    const queryRequest = vi.fn<ProTableQueryRequest<Row, Query>>(async () => ({
       data: [
         { id: '1', status: 'pending' },
         { id: '2', status: 'pending' },
@@ -80,7 +81,7 @@ describe('createProTableController', () => {
 
     queryRequest.mockResolvedValueOnce({
       data: [{ id: '1', status: 'pending' }],
-    } as { data: Row[]; total?: number })
+    })
     await controller.reload()
 
     expect(controller.getState().dataSource).toHaveLength(1)

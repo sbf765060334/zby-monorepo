@@ -2,6 +2,7 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import type { TableColumnsType } from '@zby/ui'
 
 import type { ProTableColumnType } from '../../interface'
 import { createProTableViewStore } from '../../store'
@@ -123,7 +124,7 @@ describe('useProTableColumnResize resizable', () => {
   }
 
   function resizableOf(
-    result: { current: { columns: Array<{ key?: string; resizable?: boolean }> } },
+    result: { current: { columns: TableColumnsType<Row> } },
     key: string,
   ) {
     return result.current.columns.find((column) => column.key === key)?.resizable

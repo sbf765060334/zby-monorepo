@@ -47,6 +47,7 @@ import FixedHolder from './FixedHolder';
 import Footer, { FooterComponents } from './Footer';
 import type { SummaryProps } from './Footer/Summary';
 import Summary from './Footer/Summary';
+import { useSummaryContext, type TableSummaryContext } from './Footer/summaryColumns';
 import Header from './Header/Header';
 import { useColumnResize } from './hooks/useColumnResize';
 import useColumns from './hooks/useColumns';
@@ -152,7 +153,7 @@ export interface TableProps<RecordType = any> extends Omit<
 
   // Additional Part
   footer?: PanelRender<RecordType>;
-  summary?: (data: readonly RecordType[]) => React.ReactNode;
+  summary?: (data: readonly RecordType[], context: TableSummaryContext<RecordType>) => React.ReactNode;
   caption?: React.ReactNode;
 
   // Customize
@@ -473,7 +474,8 @@ const Table = <RecordType extends DefaultRecordType>(
     useSticky(sticky, prefixCls);
 
   // Footer (Fix footer must fixed header)
-  const summaryNode = React.useMemo(() => summary?.(mergedData), [summary, mergedData]);
+  const summaryContext = useSummaryContext(flattenColumns);
+  const summaryNode = React.useMemo(() => summary?.(mergedData, summaryContext), [summary, mergedData, summaryContext]);
   const fixFooter =
     (fixHeader || isSticky) &&
     React.isValidElement(summaryNode) &&

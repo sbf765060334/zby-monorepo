@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { TableColumnsType, TableColumnType } from '@zby/ui'
+import { Table } from '@zby/ui'
 
 import type {
   ProTableColumnType,
@@ -37,7 +38,7 @@ export interface ProTableColumnDefinition {
   meta?: ProTableColumnDefinitionMeta
 }
 
-export function extractColumnKey<RecordType>(column: ProTableColumnType<RecordType>) {
+export function extractColumnKey(column: { key?: unknown; dataIndex?: unknown }) {
   const { dataIndex } = column
 
   if (typeof dataIndex === 'string' || typeof dataIndex === 'number') return String(dataIndex)
@@ -126,6 +127,8 @@ function normalizeColumn<RecordType>(
   getIndexPage?: FormatColumnValueOptions['getIndexPage'],
   locale?: string,
 ): TableColumnsType<RecordType>[number] {
+  // Table uses these public marker objects to place selection/expand columns.
+  if (column === Table.SELECTION_COLUMN || column === Table.EXPAND_COLUMN) return column
   const {
     children,
     fieldConfig: _fieldConfig,

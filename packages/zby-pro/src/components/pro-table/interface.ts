@@ -10,6 +10,10 @@ import type {
   TableColumnType,
   TablePaginationConfig,
   TableProps,
+  TableSummaryContext,
+  TableSummaryColumn,
+  TableSummaryDataColumn,
+  TableSummarySystemColumn,
 } from '@zby/ui'
 import type { ButtonProps, DropdownProps, PopconfirmProps, SpinProps, TooltipProps } from 'antd'
 
@@ -65,6 +69,12 @@ export interface ProTableActionsProps<RecordType = Record<string, unknown>> {
 type ResolvableSemantic<T> = T | ((info: { props: Record<string, unknown> }) => T)
 
 export type ProTableColumnPin = 'left' | 'right' | null
+
+/** 应用列偏好并插入系统列后的显示叶子映射；不包含内部占位列。 */
+export type ProTableSummaryContext<RecordType = Record<string, unknown>> = TableSummaryContext<RecordType>
+export type ProTableSummaryColumn<RecordType = Record<string, unknown>> = TableSummaryColumn<RecordType>
+export type ProTableSummaryDataColumn<RecordType = Record<string, unknown>> = TableSummaryDataColumn<RecordType>
+export type ProTableSummarySystemColumn = TableSummarySystemColumn
 
 export interface ProTableColumnCapabilities {
   /** 是否允许在列设置中切换可见性，默认 `true`。 */

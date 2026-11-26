@@ -4,7 +4,7 @@ import { PlaygroundCase } from '../../../components/ComponentPlayground'
 export default function FormattingExample() {
   return (
     <PlaygroundCase title="金额格式化">
-      <InputNumberRange
+      <InputNumberRange<number>
         defaultValue={[1000, 5000]}
         min={0}
         step={100}

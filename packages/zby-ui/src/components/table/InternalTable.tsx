@@ -599,7 +599,7 @@ const InternalTable = <RecordType extends AnyObject = AnyObject>(
   // ============================ Column ============================
   const columnTitleProps = useColumnTitleProps(sorterTitleProps, filters)
 
-  const [transformTitleColumns] = useTitleColumns(columnTitleProps)
+  const [transformTitleColumns, transformSummaryTitleColumns] = useTitleColumns(columnTitleProps, typeof props.summary === 'function')
 
   // ========================== Pagination ==========================
   const onPaginationChange = (current: number, pageSize: number) => {
@@ -714,7 +714,7 @@ const InternalTable = <RecordType extends AnyObject = AnyObject>(
     (innerColumns: ColumnsType<RecordType>): ColumnsType<RecordType> =>
       transformTitleColumns(
         transformSelectionColumns(
-          transformFilterColumns(transformSorterColumns(transformEnhanceColumns(innerColumns))),
+          transformFilterColumns(transformSorterColumns(transformEnhanceColumns(transformSummaryTitleColumns(innerColumns)))),
         ),
       ),
     [
@@ -722,6 +722,8 @@ const InternalTable = <RecordType extends AnyObject = AnyObject>(
       transformSorterColumns,
       transformFilterColumns,
       transformSelectionColumns,
+      transformTitleColumns,
+      transformSummaryTitleColumns,
     ],
   )
 

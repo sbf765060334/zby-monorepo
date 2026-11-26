@@ -189,8 +189,8 @@ describe('applyColumnPreferences', () => {
       'actions',
     ])
     expect(groupLeafKeys(nextColumns, '物流信息')).toEqual(['warehouse', 'route'])
-    expect(nextColumns.at(-2)).toMatchObject({ dataIndex: 'destination', fixed: 'right' })
-    expect(nextColumns.at(-1)).toMatchObject({ key: 'actions', fixed: 'right' })
+    expect(nextColumns[nextColumns.length - 2]).toMatchObject({ dataIndex: 'destination', fixed: 'right' })
+    expect(nextColumns[nextColumns.length - 1]).toMatchObject({ key: 'actions', fixed: 'right' })
   })
 
   it('hoists a grouped column next to existing left pins when pinned left', () => {

@@ -75,7 +75,7 @@ describe('mergeLocales', () => {
   })
 
   it('拆掉 antd 语言包外层多包的 default', () => {
-    const wrapped = { default: antdZhCN } as AntdLocale
+    const wrapped = { default: antdZhCN }
     const pack = mergeLocales({
       antd: wrapped,
       packs: [uiZhCN],

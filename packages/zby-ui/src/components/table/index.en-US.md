@@ -5,6 +5,16 @@ title: Table
 description: Ant Design 6.6.4 and rc-table 1.11.1 with Shuzhi Table extension semantics.
 ---
 
+## Summary column context
+
+`summary(rows, context)` preserves one-argument callbacks and the existing row scope. Exported types: `TableSummaryContext<T>`, `TableSummaryColumn<T>`, `TableSummaryDataColumn<T>`, and `TableSummarySystemColumn`.
+
+`context.columns` contains final display leaves after visibility, responsive filtering, grouping, system-column insertion and resizing. `context.leafColumns` contains data leaves only. Descriptors have `type` (`data`, `selection`, or `expand`), `key`, `index`, `width`, `align`, and `fixed`; data leaves also have `dataIndex` and `title`. Width is a layout value, not necessarily a measured pixel width. Group fixed settings are inherited. Expand icons inside tree data cells do not add a separate column.
+
+Render a `Table.Summary.Cell` per descriptor inside `Table.Summary.Row`, using `column.index` directly and blank content for system columns. Indices include system and internal layout positions and may contain gaps; do not use array offsets. Row handles uncovered resize spacers, and the final Cell handles scrollbar space. Direct Cell children, arrays and Fragments are supported. Do not add internal spacer cells. Legacy custom components and native `td` children retain their layout; their internal spans are not inferred. For merged cells, use `colSpan = end.index - start.index + 1`.
+
+`title` is the business title without sorter, filter or tooltip decorations. `width` is the last rendered layout snapshot. During dragging, the shared colgroup keeps body and summary widths synchronized without guaranteeing a summary callback on every frame; the context reflects committed widths after release. Fixed summaries, fixed offsets and scrolling retain their behavior. Context identity is preserved when descriptor values do not change.
+
 ## Baseline
 
 Table preserves the upstream behavior and fixes from Ant Design 6.6.4 and `@rc-component/table@1.11.1`, then adds Shuzhi column enhancement, column resizing, fill height, and virtual `rowSpan` semantics.

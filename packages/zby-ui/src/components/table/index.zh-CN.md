@@ -6,6 +6,18 @@ subtitle: 表格
 description: 以 Ant Design 6.6.4 和 rc-table 1.11.1 为底座，提供 Shuzhi Table 的扩展语义。
 ---
 
+## 自定义合计列上下文
+
+`summary(rows, context)` 兼容原来的单参数调用，`rows` 数据范围不变。公开类型 `TableSummaryContext<T>`、`TableSummaryColumn<T>`、`TableSummaryDataColumn<T>`、`TableSummarySystemColumn` 可从 `@zby/ui` 导入。
+
+`context.columns` 是经过隐藏、响应式过滤、系统列插入、分组展开及列宽处理的最终显示叶子描述；`context.leafColumns` 仅包含其中 `type: 'data'` 的业务叶子。独立系统列的 `type` 为 `'selection'` 或 `'expand'`。所有描述提供 `key`、`index`、`width`、`align`、`fixed`，业务描述另提供 `dataIndex`、`title`。不返回内部 store 或私有列元数据。`width` 是布局列宽，不保证为 DOM 实测宽度。
+
+遍历 `context.columns`，将 `column.index` 直接传给 `Table.Summary.Cell`，系统列可输出空内容。索引包含系统列和内部空间的位置，可能不连续；不能使用 map 的数组下标。分组只返回可见叶子并继承父组固定方向。树形数据嵌入业务列的展开按钮不产生独立系统列。
+
+使用 `Table.Summary.Row` 与直接的 `Table.Summary.Cell` 子元素（支持数组和 Fragment），组件自动补未覆盖的列宽填充，末尾 Cell 自动处理滚动条空间。请勿额外添加占位 Cell。旧的自定义组件和原生 `td` 子元素保留原有布局，不自动推测内部跨度。跨列合并按物理索引计算 `colSpan = end.index - start.index + 1`。
+
+`title` 是业务标题，不含排序、筛选和提示装饰。`width` 是最近一次渲染的布局快照；拖拽过程中通过共用 colgroup 实时同步宽度，不保证每帧调用 summary，松手提交后上下文反映新列宽。固定合计、固定列和滚动保持原有行为。列描述不变时上下文保持引用。
+
 ## 实现基线
 
 Table 保留 Ant Design 6.6.4 与 `@rc-component/table@1.11.1` 的上游行为和修复，并迁移 Shuzhi 的列增强、列宽拖拽、高度填充及虚拟 `rowSpan` 语义。

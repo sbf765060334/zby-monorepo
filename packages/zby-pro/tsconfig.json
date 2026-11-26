@@ -2,7 +2,11 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "..",
-    "outDir": "dist"
+    "outDir": "dist",
+    "disableSourceOfProjectReferenceRedirect": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  "references": [
+    { "path": "../zby-ui/src/components/table/rc-table.tsconfig.json" }
+  ]
 }

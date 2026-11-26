@@ -7,7 +7,7 @@ export default function AlwaysActionsExample() {
     <PlaygroundCase title="始终展示 + ActionIcon">
       <ActionText
         actionsVisibleOn="always"
-        actions={
+        actions={(
           <>
             <ActionIcon
               size="small"
@@ -25,7 +25,7 @@ export default function AlwaysActionsExample() {
             />
             <ActionIcon size="small" icon={<MoreOutlined />} aria-label="禁用操作" disabled />
           </>
-        }
+        )}
       >
         始终展示操作按钮
       </ActionText>

@@ -7,8 +7,8 @@ export type { AntdLocale, ZbyLocalePack }
 
 /** `mergeLocales` 的入参。同一次调用里的 pack 必须是同一种语言。 */
 export interface MergeLocalesOptions {
-  /** 当前语言的 antd 语言包。省略时结果里没有 `antd`。 */
-  antd?: AntdLocale
+  /** 当前语言的 antd 语言包，支持模块的 default 包装。省略时结果里没有 `antd`。 */
+  antd?: AntdLocale | { default: AntdLocale }
   /** ui、pro 和业务语言包。至少要有一份带 `locale` 的 pack。 */
   packs?: ZbyLocalePack[]
 }
@@ -80,17 +80,12 @@ function resolveLocale(antd: AntdLocale | undefined, packs: ZbyLocalePack[]): st
  * `antd/locale/zh_CN` 在部分打包结果里是 `{ default: 真正的语言包 }`。
  * 不拆开的话，`ConfigProvider` 读不到 `locale` 字段。
  */
-function unwrapAntdLocale(antd?: AntdLocale): AntdLocale | undefined {
+function unwrapAntdLocale(antd?: MergeLocalesOptions['antd']): AntdLocale | undefined {
   if (!antd || typeof antd !== 'object') {
     return antd
   }
 
-  const nested = (antd as { default?: AntdLocale }).default
-  if (nested && typeof nested === 'object' && typeof nested.locale === 'string') {
-    return nested
-  }
-
-  return antd
+  return 'default' in antd ? antd.default : antd
 }
 
 /**

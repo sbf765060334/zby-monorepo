@@ -14,7 +14,7 @@ export default function SelfHoverActionsExample() {
           onClick: (event) => event.preventDefault(),
         }}
         actionsVisibleOn="self-hover"
-        actions={
+        actions={(
           <>
             <ActionIcon
               size="small"
@@ -31,7 +31,7 @@ export default function SelfHoverActionsExample() {
               danger
             />
           </>
-        }
+        )}
       >
         鼠标移入显示完整操作区
       </ActionText>
