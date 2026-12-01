@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { DownOutlined } from '@ant-design/icons'
+import { DownOutlined, LoadingOutlined } from '@ant-design/icons'
 import { useIntl } from '@zby/intl'
 import { Button, ConfigProvider, Dropdown, Popconfirm, theme, Tooltip } from 'antd'
 import type { MenuProps, TooltipProps } from 'antd'
@@ -10,8 +10,53 @@ import { normalizeActionCount, resolveActionLayout } from './layout'
 import type { ActionSize } from './layout'
 
 const DEFAULT_MORE_ARROW = <DownOutlined aria-hidden />
+const DEFAULT_LOADING_ICON = <LoadingOutlined />
 const EXPOSED_BUTTON_STYLE = { paddingInline: 0, marginInline: 0 }
 const MIN_VISIBLE_TEXT_EM = 3
+
+function getLoadingDelay(loading: ProTableActionItem['loading']): number {
+  return typeof loading === 'object' && typeof loading.delay === 'number' && loading.delay > 0 ? loading.delay : 0
+}
+
+// 外露按钮与菜单共享加载状态；delay 仅控制首次进入，已加载时修改 delay 不退出。
+function useActionLoading<RecordType>(items: ProTableActionItem<RecordType>[]) {
+  const [active, setActive] = React.useState(() => new Set(items
+    .filter((item) => item.loading && getLoadingDelay(item.loading) === 0)
+    .map((item) => item.key)))
+  const timers = React.useRef(new Map<React.Key, { delay: number; timer: ReturnType<typeof setTimeout> }>())
+  React.useLayoutEffect(() => {
+    const requested = new Map<React.Key, number>()
+    items.forEach((item) => {
+      if (item.loading) requested.set(item.key, getLoadingDelay(item.loading))
+    })
+    const cancelled = new Set<React.Key>()
+    timers.current.forEach((entry, key) => {
+      if (requested.get(key) === entry.delay && !active.has(key)) return
+      clearTimeout(entry.timer)
+      timers.current.delete(key)
+      if (!active.has(key)) cancelled.add(key)
+    })
+    const immediate = [...requested].filter(([, delay]) => delay === 0).map(([key]) => key)
+    if (cancelled.size || [...active].some((key) => !requested.has(key)) || immediate.some((key) => !active.has(key))) {
+      // 保留其他操作的新更新，同时撤销旧计时器已入队但尚未提交的激活。
+      setActive((prev) => new Set([...prev].filter((key) => requested.has(key) && !cancelled.has(key)).concat(immediate)))
+    }
+    requested.forEach((delay, key) => {
+      if (delay === 0 || active.has(key) || timers.current.has(key)) return
+      const timer = setTimeout(() => setActive((prev) => new Set(prev).add(key)), delay)
+      timers.current.set(key, { delay, timer })
+    })
+  })
+  React.useLayoutEffect(() => {
+    const currentTimers = timers.current
+    return () => {
+      currentTimers.forEach(({ timer }) => clearTimeout(timer))
+      currentTimers.clear()
+    }
+  }, [])
+  return (item: ProTableActionItem<RecordType>) => Boolean(item.loading) &&
+    (getLoadingDelay(item.loading) === 0 || active.has(item.key))
+}
 
 function isTooltipProps(tooltip: ProTableActionTooltip): tooltip is Omit<TooltipProps, 'children'> {
   return (
@@ -82,7 +127,7 @@ export function ProTableActions<RecordType>({
   style,
   prefixCls: customizePrefixCls,
 }: ProTableActionsProps<RecordType>) {
-  const { getPrefixCls } = React.useContext(ConfigProvider.ConfigContext)
+  const { getPrefixCls, button: buttonConfig } = React.useContext(ConfigProvider.ConfigContext)
   const prefixCls = getPrefixCls('pro-table', customizePrefixCls)
   const { token } = theme.useToken()
   const intl = useIntl()
@@ -118,15 +163,35 @@ export function ProTableActions<RecordType>({
     gap,
   })
   const overflow = items.slice(resolved.visibleCount)
+  const isActionLoading = useActionLoading(items)
   const activeGrid = grid && resolved.visibleCount > 0
+  const measureRef = React.useRef<(() => void) | undefined>(undefined)
 
-  // 首帧绘制前测量；每次提交后重新读取，覆盖 props、语言和主题切换。
-  // ResizeObserver 负责盒子尺寸变化；MutationObserver 补充盒子未变时的内部文案更新。
-  // 字体加载完成后也需重新计算。
+  // 监听仅随宽度约束启停；测量读取当前 DOM，不捕获操作项或主题。
   React.useLayoutEffect(() => {
     const root = rootRef.current
     if (!root || !constrained) return
+    let disposed = false
+    let pending = false
+    let observer: ResizeObserver | undefined
+    let contentObserver: MutationObserver | undefined
+    const buttons = new Set<HTMLElement>()
     const measure = () => {
+      pending = false
+      // 本次会读取完整当前 DOM，消费已覆盖的变更，避免随后重复测量。
+      contentObserver?.takeRecords()
+      // 自定义标签也可能自行替换节点，按当前 DOM 增减观察目标。
+      const nextButtons = new Set(root.querySelectorAll<HTMLElement>('[data-action-slot] button, [data-more-slot] button'))
+      buttons.forEach((button) => {
+        if (nextButtons.has(button)) return
+        observer?.unobserve(button)
+        buttons.delete(button)
+      })
+      nextButtons.forEach((button) => {
+        if (buttons.has(button)) return
+        observer?.observe(button)
+        buttons.add(button)
+      })
       const slots = Array.from(root.querySelectorAll<HTMLElement>('[data-action-slot]'))
       const more = root.querySelector<HTMLElement>('[data-more-slot]')
       const rootStyle = getComputedStyle(root)
@@ -141,19 +206,32 @@ export function ProTableActions<RecordType>({
       setMeasurement((prev) => prev?.available === next.available && prev.more === next.more &&
         prev.sizes.length === next.sizes.length && prev.sizes.every((size, i) => size.natural === next.sizes[i].natural && size.minimum === next.sizes[i].minimum) ? prev : next)
     }
-    measure()
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
+    // 合并同一轮通知，不将首帧及提交后的同步测量延后一帧。
+    const scheduleMeasure = () => {
+      if (disposed || pending) return
+      pending = true
+      queueMicrotask(() => {
+        if (!disposed && pending) measure()
+      })
+    }
+    observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(scheduleMeasure)
     observer?.observe(root)
-    root.querySelectorAll('[data-action-slot] button, [data-more-slot] button').forEach((node) => observer?.observe(node))
-    const contentObserver = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(measure)
+    contentObserver = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(scheduleMeasure)
     // 只监听文本和节点增删，不监听本组件计算后写回的 style，避免宽度更新反复触发测量。
     contentObserver?.observe(root, { subtree: true, childList: true, characterData: true })
-    document.fonts?.addEventListener('loadingdone', measure)
+    document.fonts?.addEventListener('loadingdone', scheduleMeasure)
+    measureRef.current = measure
     return () => {
+      disposed = true
+      measureRef.current = undefined
       observer?.disconnect()
       contentObserver?.disconnect()
-      document.fonts?.removeEventListener('loadingdone', measure)
+      document.fonts?.removeEventListener('loadingdone', scheduleMeasure)
     }
+  }, [constrained])
+  // 保留每次提交后的同步测量，覆盖 props、语言、主题及根节点样式变化。
+  React.useLayoutEffect(() => {
+    measureRef.current?.()
   })
   // 菜单内确认框打开期间阻止非受控 Dropdown 收起，避免点击确认前触发器被卸载。
   // ref 供事件同步读取，state 驱动 open 的渲染。
@@ -162,13 +240,13 @@ export function ProTableActions<RecordType>({
   const [moreOpen, setMoreOpen] = React.useState(false)
   const isOpenControlled = Boolean(dropdownProps && 'open' in dropdownProps)
   const info = (item: ProTableActionItem<RecordType>): ProTableActionInfo<RecordType> => ({ record, index, key: item.key })
-  const executeClick = (item: ProTableActionItem<RecordType>) => {
-    if (!item.disabled) void item.onClick?.(info(item))
+  const executeClick = (item: ProTableActionItem<RecordType>, loading = false) => {
+    if (!item.disabled && !loading) void item.onClick?.(info(item))
   }
   // 配置二次确认时只在确认后执行；专用 onConfirm 优先，否则回退到 onClick。
   // 原样返回 Promise，由 Popconfirm 管理 loading、成功关闭及失败后保留确认框。
-  const executeConfirm = (item: ProTableActionItem<RecordType>) => {
-    if (item.disabled || !item.popconfirm) return
+  const executeConfirm = (item: ProTableActionItem<RecordType>, loading = false) => {
+    if (item.disabled || loading || !item.popconfirm) return
     if (item.popconfirm.onConfirm) {
       return item.popconfirm.onConfirm(info(item))
     }
@@ -178,11 +256,13 @@ export function ProTableActions<RecordType>({
     item: ProTableActionItem<RecordType>,
     trigger: React.ReactElement,
     overlay?: boolean,
+    loading = false,
   ) => {
     const popconfirm = item.popconfirm
     const content = popconfirm ? (
       <Popconfirm
         {...popconfirm}
+        disabled={popconfirm.disabled || loading}
         onOpenChange={(open) => {
           popconfirm.onOpenChange?.(open)
           if (!overlay) return
@@ -192,26 +272,36 @@ export function ProTableActions<RecordType>({
             setMoreOpen(false)
           }
         }}
-        onConfirm={() => executeConfirm(item)}
+        onConfirm={() => executeConfirm(item, loading)}
       >
         {trigger}
       </Popconfirm>
     ) : trigger
     return renderTooltip(content, item.tooltip)
   }
-  const menuItems: MenuProps['items'] = overflow.map((item) => ({
-    key: String(item.key),
-    label: wrapAction(
-      item,
-      <span onClick={item.popconfirm ? (event) => event.stopPropagation() : undefined}>
-        {item.label}
-      </span>,
-      true,
-    ),
-    disabled: item.disabled,
-    danger: item.danger,
-    onClick: item.popconfirm ? undefined : () => executeClick(item),
-  }))
+  const menuItems: MenuProps['items'] = overflow.map((item) => {
+    const loading = isActionLoading(item)
+    const loadingIcon = (typeof item.loading === 'object' && item.loading.icon) || buttonConfig?.loadingIcon
+    const icon = item.icon && !loading ? item.icon : (item.loading && loadingIcon) || (loading ? DEFAULT_LOADING_ICON : item.icon)
+    return {
+      key: String(item.key),
+      label: wrapAction(
+        item,
+        <span
+          style={{ display: 'inline-flex', alignItems: 'center', gap: token.marginXS, flexDirection: (item.iconPlacement ?? item.iconPosition) === 'end' ? 'row-reverse' : undefined }}
+          onClick={item.popconfirm ? (event) => event.stopPropagation() : undefined}
+        >
+          {icon}
+          <span>{item.label}</span>
+        </span>,
+        true,
+        loading,
+      ),
+      disabled: item.disabled || loading,
+      danger: item.danger,
+      onClick: item.popconfirm ? undefined : () => executeClick(item, loading),
+    }
+  })
   const moreButton = (
     <Button
       {...moreButtonProps}
@@ -255,9 +345,14 @@ export function ProTableActions<RecordType>({
         {candidates.map((item, position) => {
           const hidden = position >= resolved.visibleCount
           const { key, label, show: _show, tooltip: _tooltip, popconfirm, onClick: _onClick, ...buttonProps } = item
+          const loading = isActionLoading(item)
+          const loadingIcon = (typeof item.loading === 'object' && item.loading.icon) || buttonConfig?.loadingIcon
           const button = (
             <Button
               {...buttonProps}
+              // 延迟由共享状态管理，Button 只接收结果，保留自定义图标配置。
+              loading={loading && (typeof item.loading === 'object' ? { ...item.loading, delay: 0 } : true)}
+              icon={!loading && item.loading && loadingIcon ? item.icon || loadingIcon : item.icon}
               type={buttonProps.type ?? 'link'}
               size={buttonProps.size ?? 'small'}
               title={buttonProps.title ?? ((constrained || grid) ? collectText(label) || undefined : undefined)}
@@ -275,7 +370,7 @@ export function ProTableActions<RecordType>({
                   justifyContent: 'flex-start',
                 } : {}),
               }}
-              onClick={popconfirm ? undefined : () => executeClick(item)}
+              onClick={popconfirm ? undefined : () => executeClick(item, loading)}
             >
               <span data-action-label="" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
             </Button>
@@ -294,7 +389,7 @@ export function ProTableActions<RecordType>({
                 // 保留被收纳的候选项供测量和恢复，零尺寸槽位不参与布局或触发交互。
                 ...(hidden ? { position: 'absolute', visibility: 'hidden', pointerEvents: 'none', width: 0, height: 0, overflow: 'hidden' } : {}),
               }}
-            >{wrapAction(item, button)}
+            >{wrapAction(item, button, false, loading)}
             </div>
           )
         })}
