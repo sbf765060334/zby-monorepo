@@ -1,5 +1,12 @@
 # @zby/pro
 
+## 5.3.3
+
+### Patch Changes
+
+- `table-actions/ProTableActions.tsx`：操作栏隐藏或脱离文档时跳过尺寸测量并保留有效布局，恢复可见或重新挂载后重新计算，仍正常收纳参与布局的零宽度操作栏。
+- `table-actions/__tests__/ProTableActions.test.tsx`：补充隐藏、首次显示、零宽度、重新挂载、隐藏期间更新操作，以及语言和主题切换后的测量回归测试。
+
 ## 5.3.2
 
 ### Patch Changes
