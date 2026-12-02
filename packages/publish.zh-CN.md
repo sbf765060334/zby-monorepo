@@ -1,151 +1,91 @@
-<!-- 文件职责：说明 @zby/* 如何打包，以及如何发布到公司云效 NPM 制品库。 -->
+---
+name: publish-packages
+description: 发布本仓库的 @zby 包：依据公开 API 兼容性选择 SemVer 版本级别，编写 changeset、升版本、提交并推送云效和 GitHub，再执行 pnpm release。用于发包、版本升级及相关发布操作。
+---
 
-# 发布到内部制品库
+# 发布包
 
-[返回包说明](./index.zh-CN.md)
+只处理本仓库的 `@zby/*` 包发布。`playground` 不参与发布。不要把 `_authToken` 写进仓库或文档。
 
-`packages` 下的 `@zby/*` 是 npm 作用域包，发布目标是当前代码库所属组织的云效 NPM 制品库，不是通用包、Docker 或 Maven。
+可发布的包：`@zby/ui`、`@zby/pro`、`@zby/request`、`@zby/intl`、`@zby/hooks`、`@zby/router-core`。
 
-制品库地址：
+按顺序做完四步。不要跳过升版本。跳过时 `pnpm release` 会再次发布已经存在的版本，制品库会跳过。
 
-```text
-https://packages.aliyun.com/62822d91f26531aa1c5573c8/npm/npm-registry/
-```
+## 1. 写 changeset
 
-组织 ID `62822d91f26531aa1c5573c8` 与远程仓库 `codeup.aliyun.com:62822d91f26531aa1c5573c8/ep-frontend/zby-monorepo` 一致。仓库 ID 是 `npm-registry`。
+先看将要发布的改动，按包归类。一个包一份 `.changeset/*.md`。只给这次有代码改动的包写说明。依赖它的包会由 `updateInternalDependencies: "patch"` 跟着升版本，不要为这种跟随升级单独写 changeset。
 
-这些包只发给公司内部制品库，不发到公网 npm。
+### 版本级别
 
-## 发布哪些包
+对已进入稳定阶段的包（主版本号至少为 1），按 [SemVer](https://semver.org/lang/zh-CN/) 判断。公开 API 包括对业务暴露的属性、类型、导出、回调签名及文档约定的行为。
 
-根包 `zby-monorepo` 和 `apps/playground` 都是 `"private": true`。Changesets 也忽略了 `playground`。这两个不要发。
-
-要发布的是下面 6 个包。编写本文时，制品库里还没有它们（`npm view` 返回 404），版本都是 `0.1.0`。
-
-| 包 | 内部依赖 | 业务侧 |
+| 级别 | 判断依据 | 示例（当前版本为 2.0.5） |
 | --- | --- | --- |
-| `@zby/hooks` | 无 | 可单独安装 |
-| `@zby/intl` | 无 | 一般随 `@zby/ui` 安装 |
-| `@zby/request` | 无 | 请求层单独安装 |
-| `@zby/router-core` | 无 | 随 `@zby/pro` 发布。业务不要单独把它当路由库使用 |
-| `@zby/ui` | `@zby/intl` | 基础组件 |
-| `@zby/pro` | `@zby/hooks`、`@zby/intl`、`@zby/router-core`、`@zby/ui` | 中后台业务组件 |
+| `patch` | 向下兼容的问题修复、恢复约定行为的样式或文案修正 | 修复宽度测量、翻译错误 → 2.0.6 |
+| `minor` | 向下兼容的新功能、新可选属性，或保留原功能并标记弃用 | 新增布局配置且保留旧 API → 2.1.0 |
+| `major` | 不兼容的公开 API 修改，现有合法用法需要迁移 | 删除 visibleCount/showAll、改名且不兼容旧名、改变回调入参 → 3.0.0 |
 
-`@zby/pro`、`@zby/ui` 对内部包的依赖写的是 `workspace:*`。发布必须走 pnpm。pnpm 会在发包时把 `workspace:*` 改写成当前具体版本。在子包目录里直接执行 `npm publish`，`workspace:*` 会原样进制品库，业务项目会安装失败。
+判断依据是兼容性，不是改动行数、功能规模或是否内部包。纯内部重构本身不构成 `major`；删除一个已公开的属性也可能需要 `major`。修改默认行为时，检查现有合法用法是否仍满足原有契约。
 
-## 打包产物
+同一个包的一次发布包含多类变更时，取最高级别：`major > minor > patch`。主版本递增时次版本和修订号归零，次版本递增时修订号归零。每个包独立判断，不因另一个包升主版本就统一升主版本。
 
-每个包的 `build` 都是 `tsdown`，同时产出：
+`0.x` 是 API 尚未稳定的初始开发阶段，优先沿用该包已有的版本约定；用 `0.3.2 → 0.4.0` 表示破坏性变更是一种常见约定，不是 SemVer 的强制规定。发布 `1.0.0` 表示开始确立稳定的公开 API，应作为明确的稳定化决策。
 
-- ESM：`dist/**/*.mjs`
-- CJS：`dist/**/*.cjs`
-- 类型声明：`dist/**/*.d.mts`、`dist/**/*.d.cts`
+生成 changeset 前说明每个包的版本级别及理由；破坏性变更在摘要中写明被移除的 API 和迁移方式。
 
-在仓库根目录构建全部内部包：
+摘要按改动的文件分点，一个文件一条。写清这个文件改了什么。正文不要写 `---`、包名或版本号。
 
-```bash
-pnpm build
+```md
+---
+"@zby/ui": minor
+---
+
+- ActionText.tsx：增加 type="primary"，文案使用主题色
+- table/ellipsis.ts：列 ellipsis.rows 大于 1 时表体按行数省略
 ```
 
-这条命令等价于 `pnpm -r --filter "@zby/*" build`，pnpm 会按依赖顺序构建。
+`pnpm changeset` 是交互命令。直接写成上面的文件，效果和执行该命令相同。
 
-`package.json` 的 `files` 只包含 `dist`。`@zby/request` 和 `@zby/router-core` 另外带上各自的 `src/index.en-US.md`、`src/index.zh-CN.md`。源码、测试和 `tsconfig` 不会进 tarball。`dist` 已写入 `.gitignore`，发布前必须先构建，不能把仓库里的源码目录当成已打好的包。
+## 2. 升版本、提交、推送两个源
 
-React、`react-dom`、`antd`、`react-router-dom`、`@ant-design/cssinjs`，以及内部的 `@zby/*`，构建时都保持 external，由使用方安装。组件样式走 antd 的 css-in-js，包内没有单独的 CSS 产物。`@zby/pro` 会继续引用 `nprogress/nprogress.css`，`nprogress` 已经写在它的 `dependencies` 里。
+执行 `pnpm version-packages`。它会改各包 `package.json` 的版本、写 CHANGELOG，并删掉已消费的 changeset 文件。`commit` 为 `false`，不会自动提交。
 
-业务项目安装界面包时，还要自己安装 peer：
-
-- `react`、`react-dom` `>=18`
-- `antd` `^6.6.4`
-- `@ant-design/cssinjs` `>=1`
-- 使用 `@zby/pro` 布局时再加 `react-router-dom` `>=6`
-- 使用 `@zby/request/react-query` 时再加 `@tanstack/react-query` `^5.90.0`（可选 peer）
-
-## 版本和发布命令
-
-版本由 Changesets 管理，配置在仓库根目录 `.changeset/config.json`：
-
-- `access` 为 `restricted`
-- `baseBranch` 为 `master`，与当前主分支一致
-- `ignore` 包含 `playground`
-- `updateInternalDependencies` 为 `patch`：某个内部包升级时，依赖它的包会跟着打 patch
-
-根目录 `package.json` 已有脚本：
-
-```bash
-pnpm changeset
-pnpm version-packages
-pnpm release
-```
-
-含义：
-
-1. `pnpm changeset`：记录这次改了哪些包，以及是 major、minor 还是 patch。
-2. `pnpm version-packages`：按记录修改各包 `package.json` 的版本，并写 CHANGELOG。这条命令不会自动提交，配置里 `commit` 为 `false`。
-3. `pnpm release`：先执行 `pnpm build`，再执行 `changeset publish`。已存在于制品库的版本会被跳过，包按依赖顺序发布。
-
-第一次发布时，如果制品库里还没有这些版本，在干净的 `master` 上直接执行：
-
-```bash
-pnpm release
-```
-
-这会先重新构建，再把 6 个包当前的 `0.1.0` 推上去。此时版本号已经写在各包的 `package.json` 里，所以不用先做 changeset。
-
-之后每次发布按顺序执行三条命令：
-
-```bash
-pnpm changeset
-pnpm version-packages
-pnpm release
-```
-
-`pnpm changeset` 只在 `.changeset/` 里生成一份变更说明，不改版本号。`pnpm version-packages` 读这些说明，改各包 `package.json` 的版本并写 CHANGELOG。`pnpm release` 不升版本，只构建并发布 `package.json` 里当前的版本。跳过中间这条命令时，发布的仍是上次已经发布过的版本，制品库会跳过。`version-packages` 之后先提交版本号和 CHANGELOG，再执行 `pnpm release`。
-
-发布前可以用下面的命令确认某个包是否已经存在：
-
-```bash
-npm view @zby/ui version --registry https://packages.aliyun.com/62822d91f26531aa1c5573c8/npm/npm-registry/
-```
-
-`404` 表示这个包还没发过。
-
-## 发布前的 registry 配置
-
-仓库根目录 `.npmrc` 已指定 `@zby` 作用域的制品库：
+然后只提交这些版本文件。提交说明使用：
 
 ```text
-@zby:registry=https://packages.aliyun.com/62822d91f26531aa1c5573c8/npm/npm-registry/
+chore: 发布 @zby/ui@0.3.2 和 @zby/pro@0.3.10
 ```
 
-这行只决定 `@zby/*` 的发布和安装地址。公共依赖仍走执行机器自己的默认 registry。本仓库里的 `@zby/*` 是 `workspace:*`，日常 `pnpm install` 使用本地包。
+版本号用升完之后的实际版本。不要把无关改动放进这次提交。不要强推。
 
-访问这个库的令牌是 `_authToken`，也就是密钥。它留在用户目录的 `.npmrc`，或由云效流水线注入。不要把 `_authToken` 写进仓库 `.npmrc`。项目级配置会盖住用户级同名配置，写进仓库后，本机没有对应环境变量时，现有的令牌会失效。
+提交成功后，把当前分支推到两个远程：
 
-推送账号需要该制品库的写入权限。
-
-再给 6 个可发布包的 `package.json` 加上同样的 `publishConfig.registry`。目前只有 `@zby/router-core` 写了 `publishConfig`，而且只有 `access`。
-
-`access: "restricted"` 是 npmjs 私有包的语义。云效这个库本身只在组织内可用。如果发布时报 access 不支持，把 `.changeset/config.json` 的 `access` 改成 `public`。包仍然只存在于这个制品库。
-
-## 业务项目如何安装
-
-业务项目的 `.npmrc` 指向同一个制品库，并配置本机或 CI 的 token。然后按需安装：
+- `origin`：云效 Codeup，`git@codeup.aliyun.com:62822d91f26531aa1c5573c8/ep-frontend/zby-monorepo.git`
+- `github`：`git@github.com:sbf765060334/zby-monorepo.git`
 
 ```bash
-pnpm add @zby/ui @zby/pro
-pnpm add antd@^6.6.4 react react-dom react-router-dom @ant-design/cssinjs
+git push origin HEAD
+git push github HEAD
 ```
 
-只用请求层时安装 `@zby/request`。要用 `@zby/request/react-query`，再安装 `@tanstack/react-query`。
+任一推送失败就停，不要发布。当前分支不是 `master` 时，先告诉用户再继续。发布配置的 `baseBranch` 是 `master`。
 
-peer 不会自动从公网替业务项目装好。本仓库开启了 `auto-install-peers`，业务项目如果没有同样的设置，需要自己安装上一节列出的 peer。
+## 3. 发布
 
-## 注意事项
+保持现有发布命令，不另写发布脚本。
 
-- 用 `pnpm release` 发布。它会先构建再发布。不要把磁盘上已有的 `dist` 直接发出去。`@zby/ui` 的导出入口是 `locale/zh_CN` 和 `locale/en_US`，旧的本地 `dist` 可能仍是 `locales/`，和 `package.json`、`tsdown.config.ts` 不一致。
-- `@zby/ui` 的 `prepare` 会在打包前执行 `tsc -b src/components/table/rc-table.tsconfig.json`。这一步失败会中断该包的发布。生成目录 `.rc-table-types` 已 gitignore，不会进包。
-- `@zby/router-core` 必须和 `@zby/pro` 一起发布，因为它是 pro 的运行时依赖。业务应用不要单独依赖它来做通用路由。
-- 6 个包的版本各自独立，`.changeset/config.json` 的 `fixed` 和 `linked` 都是空的。改了 `@zby/ui` 不会自动升 `@zby/pro`，除非有 changeset，或依赖升级触发 `updateInternalDependencies: "patch"`。
-- 仓库里目前没有云效流水线配置。`@zby` 的制品库地址已写在仓库 `.npmrc`，发布仍依赖执行机器上的 `_authToken`。
-- 不要把 `_authToken` 写进仓库 `.npmrc` 或文档。
+向用户确认即将发布的包和版本。确认后执行：
+
+```bash
+pnpm release
+```
+
+该命令先 `pnpm build`，再 `changeset publish`。它不升版本，只发布 `package.json` 里的当前版本。不要用磁盘上已有的 `dist` 代替这次构建。
+
+## 4. 输出发布结果
+
+发布完成后，根据发布命令的实际结果，逐包输出本次成功发布的包名、版本和改动清单，包括因内部依赖联动升级而发布的包。
+
+改动清单取自本次发布对应的 CHANGELOG 条目，按包分组、按文件列出具体改动；仅因内部依赖升级而发布的包，说明升级的依赖及版本。破坏性变更同时说明被移除的 API 和迁移方式。
+
+若发布失败或仅部分成功，明确列出成功、失败及跳过的包和原因，成功发布的包仍需输出版本和改动清单。
