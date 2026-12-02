@@ -196,15 +196,10 @@ function genActionTextStyle(token: ActionTextToken, tableRowHoverClass: string):
 export default function useStyle(prefixCls: string, tableRowHoverClass: string) {
   const { theme, token, hashId, cssVar } = antdTheme.useToken()
   const { theme: themeConfig } = React.useContext(ConfigProvider.ConfigContext)
-  const styleToken = cssVar ?? token
   // 开启 antd cssVar 时使用调用方 key；未开启时保留稳定的默认根类。
   const cssVarKey =
     typeof themeConfig?.cssVar === 'object' ? themeConfig.cssVar.key : undefined
   const cssVarCls = cssVarKey ?? 'css-var-root'
-  const mergedToken: ActionTextToken = {
-    ...styleToken,
-    componentCls: `.${prefixCls}`,
-  }
 
   useStyleRegister(
     {
@@ -214,7 +209,16 @@ export default function useStyle(prefixCls: string, tableRowHoverClass: string) 
       path: ['zby-ui', 'action-text', prefixCls, tableRowHoverClass],
     },
     // path 保证同一主题、组件前缀和表格前缀下样式只注册一次。
-    () => [genActionTextStyle(mergedToken, tableRowHoverClass)],
+    // 仅样式真正生成时才展开 token，命中已有注册缓存时跳过这部分准备工作。
+    () => {
+      const styleToken = cssVar ?? token
+      const mergedToken: ActionTextToken = {
+        ...styleToken,
+        componentCls: `.${prefixCls}`,
+      }
+
+      return [genActionTextStyle(mergedToken, tableRowHoverClass)]
+    },
   )
 
   return [hashId, cssVarCls] as const

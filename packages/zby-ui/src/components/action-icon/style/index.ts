@@ -468,26 +468,10 @@ export default function useStyle(prefixCls: string) {
   const { theme, token, hashId, cssVar } = antdTheme.useToken()
   // ConfigContext 里保存了用户给 CSS 变量模式指定的 key。
   const { theme: themeConfig } = React.useContext(ConfigProvider.ConfigContext)
-  // 开启 CSS 变量模式时优先用 cssVar，未开启时使用已经计算好的普通 token。
-  const styleToken = cssVar ?? token
   const cssVarKey =
     typeof themeConfig?.cssVar === 'object' ? themeConfig.cssVar.key : undefined
   // antd 没有自定义 key 时使用它约定的根变量类名。
   const cssVarCls = cssVarKey ?? 'css-var-root'
-  // 尺寸和字号分别计算，方便点击区域与视觉图标按不同的主题公式增长。
-  const actionIconSizes = getActionIconSizes(styleToken)
-  const actionIconFontSizes = getActionIconFontSizes(styleToken)
-  // 把全局 token 与组件派生值合成一份对象，后面的生成器只接收这一个参数。
-  const mergedToken: ActionIconToken = {
-    ...styleToken,
-    componentCls: `.${prefixCls}`,
-    actionIconSizeSM: actionIconSizes.small,
-    actionIconSize: actionIconSizes.middle,
-    actionIconSizeLG: actionIconSizes.large,
-    actionIconFontSizeSM: actionIconFontSizes.small,
-    actionIconFontSize: actionIconFontSizes.middle,
-    actionIconFontSizeLG: actionIconFontSizes.large,
-  }
 
   // path 是样式缓存键的一部分；同一主题和 prefixCls 下会复用已注册规则，不会每次渲染重复插入。
   useStyleRegister(
@@ -498,7 +482,26 @@ export default function useStyle(prefixCls: string) {
       path: ['zby-ui', 'action-icon', prefixCls],
     },
     // 基础、尺寸、颜色/变体按固定顺序合并，后注册的具体状态可以覆盖前面的通用规则。
-    () => [genBaseStyle(mergedToken), genSizeStyle(mergedToken), genVariantStyle(mergedToken)],
+    // 仅样式真正生成时才展开 token 和计算派生尺寸，命中已有注册缓存时跳过这些准备工作。
+    () => {
+      const styleToken = cssVar ?? token
+      // 尺寸和字号分别计算，方便点击区域与视觉图标按不同的主题公式增长。
+      const actionIconSizes = getActionIconSizes(styleToken)
+      const actionIconFontSizes = getActionIconFontSizes(styleToken)
+      // 把全局 token 与组件派生值合成一份对象，后面的生成器只接收这一个参数。
+      const mergedToken: ActionIconToken = {
+        ...styleToken,
+        componentCls: `.${prefixCls}`,
+        actionIconSizeSM: actionIconSizes.small,
+        actionIconSize: actionIconSizes.middle,
+        actionIconSizeLG: actionIconSizes.large,
+        actionIconFontSizeSM: actionIconFontSizes.small,
+        actionIconFontSize: actionIconFontSizes.middle,
+        actionIconFontSizeLG: actionIconFontSizes.large,
+      }
+
+      return [genBaseStyle(mergedToken), genSizeStyle(mergedToken), genVariantStyle(mergedToken)]
+    },
   )
 
   // as const 保留二元只读元组类型，调用方可以安全地按顺序解构。

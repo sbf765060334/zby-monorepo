@@ -86,18 +86,9 @@ export default function useStyle(prefixCls: string) {
   const { getPrefixCls, theme: themeConfig } = React.useContext(
     ConfigProvider.ConfigContext,
   )
-  const styleToken = cssVar ?? token
   const cssVarKey =
     typeof themeConfig?.cssVar === 'object' ? themeConfig.cssVar.key : undefined
   const cssVarCls = cssVarKey ?? 'css-var-root'
-  const mergedToken: ProModalToken = {
-    ...styleToken,
-    componentCls: `.${prefixCls}`,
-    antCls: `.${getPrefixCls()}`,
-    // 弹窗盒子的最大高度，与 top 偏移或是否居中无关。默认留出 200px，避免盒子贴齐视口边缘。
-    viewportBudget: 'calc(100vh - 200px)',
-    compactViewportBudget: `calc(100vh - ${unit(styleToken.marginXS)} * 2)`,
-  }
 
   useStyleRegister(
     {
@@ -106,7 +97,20 @@ export default function useStyle(prefixCls: string) {
       hashId,
       path: ['zby-pro', 'pro-modal', prefixCls],
     },
-    () => genProModalStyle(mergedToken),
+    // 仅样式真正生成时才展开 token，命中已有注册缓存时跳过这部分准备工作。
+    () => {
+      const styleToken = cssVar ?? token
+      const mergedToken: ProModalToken = {
+        ...styleToken,
+        componentCls: `.${prefixCls}`,
+        antCls: `.${getPrefixCls()}`,
+        // 弹窗盒子的最大高度，与 top 偏移或是否居中无关。默认留出 200px，避免盒子贴齐视口边缘。
+        viewportBudget: 'calc(100vh - 200px)',
+        compactViewportBudget: `calc(100vh - ${unit(styleToken.marginXS)} * 2)`,
+      }
+
+      return genProModalStyle(mergedToken)
+    },
   )
 
   return [hashId, cssVarCls] as const

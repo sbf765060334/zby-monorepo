@@ -188,15 +188,9 @@ export default function useStyle(prefixCls: string) {
   const { getPrefixCls, theme: themeConfig } = React.useContext(
     ConfigProvider.ConfigContext,
   )
-  const styleToken = cssVar ?? token
   const cssVarKey =
     typeof themeConfig?.cssVar === 'object' ? themeConfig.cssVar.key : undefined
   const cssVarCls = cssVarKey ?? 'css-var-root'
-  const mergedToken: ProViewManagementToken = {
-    ...styleToken,
-    componentCls: `.${prefixCls}`,
-    antCls: `.${getPrefixCls()}`,
-  }
 
   useStyleRegister(
     {
@@ -205,7 +199,17 @@ export default function useStyle(prefixCls: string) {
       hashId,
       path: ['zby-pro', 'pro-view-management', prefixCls],
     },
-    () => genProViewManagementStyle(mergedToken),
+    // 仅样式真正生成时才展开 token，命中已有注册缓存时跳过这部分准备工作。
+    () => {
+      const styleToken = cssVar ?? token
+      const mergedToken: ProViewManagementToken = {
+        ...styleToken,
+        componentCls: `.${prefixCls}`,
+        antCls: `.${getPrefixCls()}`,
+      }
+
+      return genProViewManagementStyle(mergedToken)
+    },
   )
 
   return [hashId, cssVarCls] as const

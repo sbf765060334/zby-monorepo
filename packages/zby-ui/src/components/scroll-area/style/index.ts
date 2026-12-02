@@ -220,15 +220,6 @@ export default function useStyle(prefixCls: string) {
     [thumbHoverBgVar]: componentToken?.thumbHoverBg ?? styleToken.colorTextTertiary,
     [zIndexVar]: componentToken?.zIndex ?? incrementCSSValue(styleToken.zIndexBase),
   }
-  const mergedToken: ScrollAreaToken = {
-    ...styleToken,
-    componentCls: `.${prefixCls}`,
-    scrollAreaTrackSize: `var(${trackSizeVar})`,
-    scrollAreaThumbBg: `var(${thumbBgVar})`,
-    scrollAreaThumbHoverBg: `var(${thumbHoverBgVar})`,
-    scrollAreaZIndex: `var(${zIndexVar})`,
-  }
-
   useStyleRegister(
     {
       theme,
@@ -236,7 +227,19 @@ export default function useStyle(prefixCls: string) {
       hashId,
       path: ['zby-ui', 'scroll-area', prefixCls, cssVarPrefix],
     },
-    () => genBaseStyle(mergedToken),
+    // 仅样式真正生成时才展开 token，命中已有注册缓存时跳过这部分准备工作。
+    () => {
+      const mergedToken: ScrollAreaToken = {
+        ...styleToken,
+        componentCls: `.${prefixCls}`,
+        scrollAreaTrackSize: `var(${trackSizeVar})`,
+        scrollAreaThumbBg: `var(${thumbBgVar})`,
+        scrollAreaThumbHoverBg: `var(${thumbHoverBgVar})`,
+        scrollAreaZIndex: `var(${zIndexVar})`,
+      }
+
+      return genBaseStyle(mergedToken)
+    },
   )
 
   return [hashId, cssVarCls, componentCSSVariables] as const

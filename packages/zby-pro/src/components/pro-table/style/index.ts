@@ -876,17 +876,8 @@ export default function useStyle(prefixCls: string) {
   const { getPrefixCls, iconPrefixCls, theme: themeConfig } = React.useContext(
     ConfigProvider.ConfigContext,
   )
-  const styleToken = cssVar ?? token
   const cssVarKey = typeof themeConfig?.cssVar === 'object' ? themeConfig.cssVar.key : undefined
   const cssVarCls = cssVarKey ?? 'css-var-root'
-  const mergedToken: ProTableToken = {
-    ...styleToken,
-    componentCls: `.${prefixCls}`,
-    antCls: `.${getPrefixCls()}`,
-    iconCls: `.${iconPrefixCls}`,
-    shellPadding: styleToken.paddingSM,
-    fullscreenPadding: styleToken.paddingLG,
-  }
 
   useStyleRegister(
     {
@@ -895,7 +886,20 @@ export default function useStyle(prefixCls: string) {
       hashId,
       path: ['zby-pro', 'pro-table', prefixCls],
     },
-    () => genProTableStyle(mergedToken),
+    // 仅样式真正生成时才展开 token，命中已有注册缓存时跳过这部分准备工作。
+    () => {
+      const styleToken = cssVar ?? token
+      const mergedToken: ProTableToken = {
+        ...styleToken,
+        componentCls: `.${prefixCls}`,
+        antCls: `.${getPrefixCls()}`,
+        iconCls: `.${iconPrefixCls}`,
+        shellPadding: styleToken.paddingSM,
+        fullscreenPadding: styleToken.paddingLG,
+      }
+
+      return genProTableStyle(mergedToken)
+    },
   )
 
   return [hashId, cssVarCls] as const
