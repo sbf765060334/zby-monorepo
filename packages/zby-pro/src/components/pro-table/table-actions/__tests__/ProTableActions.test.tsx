@@ -52,6 +52,12 @@ afterAll(() => {
 
 beforeEach(() => {
   // jsdom 不执行布局；没有单独模拟尺寸的交互测试使用稳定的可用宽度。
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
+    let current = this.parentElement
+    while (current && current.style.display !== 'none' && !current.hidden) current = current.parentElement
+    const rects = this.isConnected && this.style.display !== 'none' && !this.hidden && !current ? [new DOMRect(0, 0, 320, 24)] : []
+    return Object.assign(rects, { item: (index: number) => rects[index] })
+  })
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
     const width = Number.parseFloat(this.style.width)
     return Number.isFinite(width) ? width : 320
@@ -410,6 +416,97 @@ describe('ProTableActions', () => {
     expect(TestResizeObserver.actionInstances.size).toBe(0)
   })
 
+  it('preserves measured layout while an ancestor is hidden and resumes observation on restore', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(40)
+    const { container } = renderActions(<ProTableActions width={320} maxVisibleCount={1} actions={actions} />)
+    await act(async () => {})
+    const root = container.querySelector<HTMLElement>('.ant-pro-table-actions')!
+    const observer = [...TestResizeObserver.actionInstances][0]
+    const readWidth = vi.spyOn(root, 'clientWidth', 'get').mockImplementation(() => container.style.display === 'none' ? 0 : 320)
+    const readButtons = vi.spyOn(root, 'querySelectorAll')
+    const previousLayout = root.innerHTML
+    readWidth.mockClear()
+    readButtons.mockClear()
+
+    container.style.display = 'none'
+    await TestResizeObserver.resize()
+    expect(readWidth).not.toHaveBeenCalled()
+    expect(readButtons).not.toHaveBeenCalled()
+    expect(root.innerHTML).toBe(previousLayout)
+    expect([...TestResizeObserver.actionInstances]).toEqual([observer])
+
+    container.style.display = ''
+    await TestResizeObserver.resize()
+    expect(readWidth).toHaveBeenCalledTimes(1)
+    expect(root.innerHTML).toBe(previousLayout)
+  })
+
+  it('measures an initially hidden action bar when it first participates in layout', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(100)
+    const { container } = renderActions(<div style={{ display: 'none' }}><ProTableActions width={20} maxVisibleCount={1} actions={actions} /></div>)
+    const root = container.querySelector<HTMLElement>('.ant-pro-table-actions')!
+    const readWidth = vi.spyOn(root, 'clientWidth', 'get')
+    await TestResizeObserver.resize()
+    expect(readWidth).not.toHaveBeenCalled()
+    expect(root.querySelector('[data-action-slot]')?.getAttribute('aria-hidden')).toBeNull()
+
+    const host = container.firstElementChild as HTMLElement
+    host.style.display = ''
+    await TestResizeObserver.resize()
+    expect(readWidth).toHaveBeenCalled()
+    expect(root.querySelector('[data-action-slot]')?.getAttribute('aria-hidden')).toBe('true')
+    expect((root.querySelector('[data-more-slot]') as HTMLElement).style.width).toBe('20px')
+  })
+
+  it('still collapses a laid-out zero-width column and restores it when widened', async () => {
+    const { container } = renderActions(<ProTableActions width={320} maxVisibleCount={1} actions={actions} />)
+    const root = container.querySelector<HTMLElement>('.ant-pro-table-actions')!
+    const readWidth = vi.spyOn(root, 'clientWidth', 'get').mockReturnValue(0)
+    expect(root.getClientRects()).toHaveLength(1)
+    await TestResizeObserver.resize()
+    expect(root.querySelector('[data-action-slot]')?.getAttribute('aria-hidden')).toBe('true')
+    expect((root.querySelector('[data-more-slot]') as HTMLElement).style.width).toBe('0px')
+
+    readWidth.mockReturnValue(320)
+    await TestResizeObserver.resize()
+    expect(root.querySelector('[data-action-slot]')?.getAttribute('aria-hidden')).toBeNull()
+  })
+
+  it('skips detached nodes without losing the next measurement after reattachment', async () => {
+    const { container } = renderActions(<ProTableActions width={320} maxVisibleCount={1} actions={actions} />)
+    const root = container.querySelector<HTMLElement>('.ant-pro-table-actions')!
+    const readWidth = vi.spyOn(root, 'clientWidth', 'get')
+    readWidth.mockClear()
+    container.remove()
+    await TestResizeObserver.resize()
+    expect(readWidth).not.toHaveBeenCalled()
+    document.body.appendChild(container)
+    await TestResizeObserver.resize()
+    expect(readWidth).toHaveBeenCalled()
+  })
+
+  it('uses changed same-id records, labels, loading and callbacks after a hidden update', async () => {
+    const oldClick = vi.fn()
+    const nextClick = vi.fn()
+    const record = { id: 'same', name: '更新' }
+    const { container, rerender } = renderActions(<ProTableActions width={320} maxVisibleCount={1} record={{ id: 'same', name: '原记录' }} actions={[{ key: 'view', label: '查看', onClick: oldClick }]} />)
+    const root = container.querySelector<HTMLElement>('.ant-pro-table-actions')!
+    const readWidth = vi.spyOn(root, 'clientWidth', 'get')
+    readWidth.mockClear()
+    container.style.display = 'none'
+    const updated = (loading: boolean) => <ProTableActions width={80} maxVisibleCount={1} record={record} index={3} actions={[{ key: 'view', label: '更新操作', loading, onClick: nextClick }]} />
+    rerender(updated(true))
+    await TestResizeObserver.resize()
+    expect(readWidth).not.toHaveBeenCalled()
+    expect(root.querySelector('button')?.classList.contains('ant-btn-loading')).toBe(true)
+    rerender(updated(false))
+    container.style.display = ''
+    await TestResizeObserver.resize()
+    fireEvent.click(screen.getByRole('button', { name: '更新操作' }))
+    expect(oldClick).not.toHaveBeenCalled()
+    expect(nextClick).toHaveBeenCalledWith({ record, index: 3, key: 'view' })
+  })
+
   it('coalesces repeated resize notifications before reading dimensions', async () => {
     const { container } = renderActions(<ProTableActions width={320} maxVisibleCount={1} actions={actions} />)
     await act(async () => {})
@@ -540,7 +637,7 @@ describe('ProTableActions', () => {
     expect([...TestResizeObserver.actionInstances]).toEqual([observer])
   })
 
-  it('remeasures across live locale and theme switches without replacing observation', async () => {
+  it.each([false, true])('remeasures locale and theme switches without replacing observation, hidden=%s', async (hidden) => {
     const locales = [
       ['zh-CN', '更多操作'],
       ['en-US', 'More actions'],
@@ -563,9 +660,15 @@ describe('ProTableActions', () => {
     const readWidth = vi.spyOn(root, 'clientWidth', 'get')
     for (const [locale, label] of locales) {
       for (const dark of [true, false]) {
+        if (hidden) container.style.display = 'none'
         readWidth.mockClear()
         rerender(<Fixture locale={locale} dark={dark} />)
         await act(async () => {})
+        if (hidden) {
+          expect(readWidth).not.toHaveBeenCalled()
+          container.style.display = ''
+          await TestResizeObserver.resize()
+        }
         expect(container.querySelector('[data-more-slot] button')?.getAttribute('aria-label')).toBe(label)
         expect(readWidth).toHaveBeenCalled()
         expect([...TestResizeObserver.actionInstances]).toEqual([observer])

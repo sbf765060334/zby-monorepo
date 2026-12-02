@@ -178,6 +178,8 @@ export function ProTableActions<RecordType>({
     const buttons = new Set<HTMLElement>()
     const measure = () => {
       pending = false
+      // 隐藏或脱离文档时保留有效布局；仍参与布局的真实零宽度需正常收纳。
+      if (!root.isConnected || root.getClientRects().length === 0) return
       // 本次会读取完整当前 DOM，消费已覆盖的变更，避免随后重复测量。
       contentObserver?.takeRecords()
       // 自定义标签也可能自行替换节点，按当前 DOM 增减观察目标。
