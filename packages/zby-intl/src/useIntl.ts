@@ -24,14 +24,17 @@ export function useIntl(): IntlShape {
 
   // useTranslation 会读取最近的 I18nextProvider，
   // 因此组件库和业务代码只要处在 ZbyIntlProvider 下面，就能共享同一个 i18next 实例。
-  const { i18n } = useTranslation(
+  const { i18n, t } = useTranslation(
     defaultNamespace || DEFAULT_NAMESPACE,
     translationOptions,
   )
 
-  // createIntlShape 只是包装方法，不应该在每次渲染时重复创建。
+  const locale = i18n.resolvedLanguage || i18n.language || fallbackLocale
+
+  // locale 变化及资源 added/removed 都需要刷新引用，才能更新依赖 [intl] 的派生值。
+  // useTranslation 在这些事件后更新 t；无关渲染仍复用原来的 IntlShape。
   return React.useMemo(
     () => createIntlShape(i18n, fallbackLocale, defaultNamespace),
-    [defaultNamespace, fallbackLocale, i18n],
+    [defaultNamespace, fallbackLocale, i18n, locale, t],
   )
 }

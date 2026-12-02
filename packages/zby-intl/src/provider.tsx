@@ -4,7 +4,7 @@ import { I18nextProvider } from 'react-i18next'
 import { DEFAULT_LOCALE, DEFAULT_NAMESPACE } from './constants'
 import { createI18n } from './createI18n'
 import { normalizeResources } from './resources'
-import type { IntlProviderProps, IntlResources } from './types'
+import type { IntlProviderProps, IntlResources, LocaleMessageValue } from './types'
 
 // 这层 Context 只放 zby-intl 自己额外需要的配置。
 // 真正的 i18next 实例由 react-i18next 的 I18nextProvider 提供，避免重复造一套上下文。
@@ -16,6 +16,27 @@ export const IntlConfigContext = React.createContext<{
   defaultNamespace: DEFAULT_NAMESPACE,
 })
 
+// 资源同步是深合并：只检查本次传入的字段，已有的其他字段继续保留。
+// 跳过内容相同的补丁，避免父组件内联 resources 时反复触发 added 事件。
+function containsMessages(current: LocaleMessageValue | undefined, incoming: LocaleMessageValue): boolean {
+  if (Object.is(current, incoming)) {
+    // 初始化时可能共享调用方的对象；同一对象可能已被原地修改，仍需发送更新通知。
+    return incoming === null || typeof incoming !== 'object'
+  }
+  if (Array.isArray(incoming)) {
+    if (!Array.isArray(current) || current.length !== incoming.length)
+      return false
+    return incoming.every((value, index) =>
+      index in current && containsMessages(current[index], index in incoming ? value : null),
+    )
+  }
+  if (!current || !incoming || typeof current !== 'object' || typeof incoming !== 'object' || Array.isArray(current))
+    return false
+  return Object.keys(incoming).every((key) =>
+    Object.getOwnPropertyDescriptor(current, key) !== undefined && containsMessages(current[key], incoming[key]),
+  )
+}
+
 // 将外部传入的语言包同步到 i18next 实例。
 // Provider 支持 resources 后续变化，所以这里使用 addResourceBundle 追加/覆盖资源。
 function syncResources(instance: i18n, resources: IntlResources, defaultNamespace: string) {
@@ -25,6 +46,8 @@ function syncResources(instance: i18n, resources: IntlResources, defaultNamespac
     const namespaces = normalizedResources[locale] || {}
 
     Object.keys(namespaces).forEach((namespace) => {
+      if (containsMessages(instance.getResourceBundle(locale, namespace), namespaces[namespace]))
+        return
       // deep=true 表示深合并已有 namespace；overwrite=true 表示同名 key 以后传入的为准。
       instance.addResourceBundle(locale, namespace, namespaces[namespace], true, true)
     })

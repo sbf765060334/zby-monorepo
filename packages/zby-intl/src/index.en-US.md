@@ -81,6 +81,65 @@ function Greeting() {
 
 Component packages should prefer `getMessage` with a `defaultMessage`. When a key is missing from the locale resources, the UI displays the default copy instead of exposing the message key.
 
+## Batch Number And Date Formatting
+
+`formatNumber` / `formatDate`, including the methods on `intl`, remain convenient one-off operations that construct a native formatter on each call. For lists, columns, and exports, use `createNumberFormatter` / `createDateFormatter` once and reuse the returned functions. The library maintains no global formatter cache.
+
+Keep business rules in an application hook. Call it at the list level so all rows share its functions:
+
+```tsx
+import { useMemo } from 'react'
+import { createDateFormatter, createNumberFormatter, useIntl } from '@zby/intl'
+
+function useOrderFormatters(currency = 'CNY') {
+  const { locale } = useIntl()
+
+  return useMemo(() => ({
+    quantity: createNumberFormatter(locale, {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 6,
+    }),
+    money: createNumberFormatter(locale, { style: 'currency', currency }),
+    date: createDateFormatter(locale, {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+    }),
+  }), [locale, currency])
+}
+
+function OrderList({ rows }: {
+  rows: { id: string, quantity: number, amount: number, createdAt: string }[]
+}) {
+  const format = useOrderFormatters()
+
+  return (
+    <table>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id}>
+            <td>{format.quantity(row.quantity)}</td>
+            <td>{format.money(row.amount)}</td>
+            <td>{format.date(row.createdAt)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+```
+
+Each function captures the locale and options at creation. Mutating the original options later does not change it; create another function when the language or configuration changes. `useMemo` reduces construction work, but recomputation is safe. Dates use the runtime's timezone unless `timeZone` is specified.
+
+Numbers still return an empty string for `NaN` / `Infinity` / `-Infinity`, and dates return an empty string for invalid dates. Factories validate locale/options immediately and propagate native exceptions; existing convenience functions still check input values before validating configuration. Factories do not add business defaults for currencies or precision.
+
+Non-React code can create a function at the start of a task and reuse it in a loop:
+
+```ts
+const formatQuantity = createNumberFormatter('en-US', { maximumFractionDigits: 6 })
+const labels = [0, 12.3, 1234.567].map(formatQuantity)
+```
+
+Run `pnpm --filter @zby/intl benchmark` for a reproducible comparison. It builds the current source, reports the runtime, warms up, and repeats single-configuration and mixed-locale/currency workloads, with separate construction and format measurements. Results describe formatting costs only, not full-page performance.
+
 ## Non-React Usage
 
 Use `createIntl` in utilities, tests, or server-side preprocessing:
@@ -116,6 +175,12 @@ intl.getMessage('app.greeting', 'Hello, {{name}}', { name: 'ZBY' })
 
 `useIntl()` returns `IntlShape`:
 
+Language changes and resource additions, replacements, or removals refresh the `intl` reference so memoized values, effects depending on `[intl]`, and memo children receiving it as a prop can update. Unrelated renders preserve the reference where possible. Formatters that depend only on language should use `[locale, ...businessConfiguration]` to avoid reconstruction on message updates.
+
+Equivalent fresh resource objects skip redundant synchronization regardless of property order. Shared initial resource objects may still notify consumers to preserve in-place mutation behavior; reference stability is not guaranteed for every resource synchronization event.
+
+Equivalent fresh resource objects skip redundant synchronization regardless of property order. Shared initial resource objects may still notify consumers to preserve in-place mutation behavior; reference stability is not guaranteed for every resource synchronization event.
+
 | Field | Description | Type |
 | --- | --- | --- |
 | locale | Locale currently resolved by i18next | `string` |
@@ -141,6 +206,8 @@ intl.getMessage('app.greeting', 'Hello, {{name}}', { name: 'ZBY' })
 | createIntl | Create an `IntlShape` for non-React use cases |
 | createI18n | Create an isolated i18next instance |
 | createIntlShape | Wrap an existing i18next instance as `IntlShape` |
+| createNumberFormatter | `(locale, options?) => (value: number) => string`; explicitly create a reusable number formatting function |
+| createDateFormatter | `(locale, options?) => (value: DateInput) => string`; explicitly create a reusable date formatting function |
 | formatDate | Format a date with a specified locale |
 | formatNumber | Format a number with a specified locale |
 

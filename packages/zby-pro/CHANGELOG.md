@@ -1,5 +1,13 @@
 # @zby/pro
 
+## 5.3.2
+
+### Patch Changes
+
+- Updated dependencies
+  - @zby/intl@0.2.0
+  - @zby/ui@0.6.1
+
 ## 5.3.1
 
 ### Patch Changes

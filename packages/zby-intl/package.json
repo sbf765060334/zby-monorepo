@@ -1,6 +1,6 @@
 {
   "name": "@zby/intl",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shared internationalization utilities for ZBY React packages.",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -21,6 +21,7 @@
   "scripts": {
     "build": "tsdown",
     "dev": "tsdown --watch",
+    "benchmark": "pnpm build && node scripts/benchmark-formatters.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests"
   },

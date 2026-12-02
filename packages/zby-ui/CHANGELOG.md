@@ -1,5 +1,12 @@
 # @zby/ui
 
+## 0.6.1
+
+### Patch Changes
+
+- Updated dependencies
+  - @zby/intl@0.2.0
+
 ## 0.6.0
 
 ### Minor Changes
