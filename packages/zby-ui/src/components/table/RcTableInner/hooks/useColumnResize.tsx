@@ -566,17 +566,35 @@ export function useColumnResize<RecordType>({
     },
   );
 
-  const paintDragLayout = useEvent((layout: ColumnResizeDragLayout<RecordType>) => {
-    const committedKey = structureCommitRef.current ?? resizeState?.structureKey ?? '';
+  const paintDragLayout = useEvent((layout: ColumnResizeDragLayout<RecordType>, syncStructure = true) => {
+    const committedKey = structureCommitRef.current ?? dragStore.current?.structureKey ?? resizeState?.structureKey ?? '';
     publishColumnResizeDrag(dragStore, layout);
     if (layout.structureKey !== committedKey) {
       structureCommitRef.current = layout.structureKey;
-      flushSync(() => {
+      const commitStructure = () => {
         setStructureVersion(version => version + 1);
-      });
+      };
+      if (syncStructure) {
+        flushSync(commitStructure);
+      } else {
+        commitStructure();
+      }
     }
     applyColumnResizeDragLayout(measureRootRef?.current, layout, prefixCls);
   });
+
+  useLayoutEffect(() => {
+    if (!enabled || !dragStore.current) {
+      return;
+    }
+    // A paused drag still owns the rendered layout. Refresh its filler when
+    // the viewport/gutter changes, without committing the user's widths early
+    // or calling flushSync from a React lifecycle.
+    const layout = buildDragLayout(dragStore.current.widths);
+    if (layout) {
+      paintDragLayout(layout, false);
+    }
+  }, [buildDragLayout, dragStore, enabled, paintDragLayout, viewportWidth]);
 
   const applyWidth = useEvent(
     (key: ColumnResizeKey, width: number, nativeEvent: PointerEvent, triggerResizeEnd: boolean) => {

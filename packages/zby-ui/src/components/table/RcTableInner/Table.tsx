@@ -351,6 +351,7 @@ const Table = <RecordType extends DefaultRecordType>(
   const scrollX = scroll?.x;
   const [componentWidth, setComponentWidth] = React.useState(0);
   const [resizeViewportWidth, setResizeViewportWidth] = React.useState(0);
+  const measuredViewportWidthRef = React.useRef(0);
   const resolveResizeViewportWidth = React.useCallback((fallbackWidth: number) => {
     const scrollBody = getDOM(scrollBodyRef.current) as HTMLElement | null;
     const bodyWidth = scrollBody?.clientWidth ?? 0;
@@ -639,8 +640,7 @@ const Table = <RecordType extends DefaultRecordType>(
     };
   });
 
-  const commitMeasuredWidths = useEvent(() => {
-    const measured = readMeasuredWidths();
+  const commitMeasuredWidths = useEvent((measured = readMeasuredWidths()) => {
     if (!measured) {
       return;
     }
@@ -652,7 +652,8 @@ const Table = <RecordType extends DefaultRecordType>(
       setComponentWidth(measured.mergedWidth);
     }
 
-    if (measured.mergedViewportWidth !== resizeViewportWidth) {
+    if (measured.mergedViewportWidth !== measuredViewportWidthRef.current) {
+      measuredViewportWidthRef.current = measured.mergedViewportWidth;
       setResizeViewportWidth(measured.mergedViewportWidth);
     }
   });
@@ -674,16 +675,80 @@ const Table = <RecordType extends DefaultRecordType>(
     // Visible box no longer matches the last commit (KeepAlive restore, window
     // resize). Commit before the next paint, same as first-mount layout.
     flushSync(() => {
-      commitMeasuredWidths();
+      commitMeasuredWidths(measured);
     });
   });
 
-  // First mount measures before paint. Hidden `display: none` is ignored so filler stays.
+  // Empty/data transitions change overflowY without changing the border box.
+  // Measure these layout changes before paint, including fill height and gutter style.
+  // Hidden `display: none` is ignored so filler stays.
   useLayoutEffect(() => {
     if (horizonScroll || columnResizeEnabled) {
       commitMeasuredWidths();
     }
-  }, [columnResizeEnabled, commitMeasuredWidths, horizonScroll, visualHorizontalScroll]);
+  }, [columnResizeEnabled, commitMeasuredWidths, hasData, horizonScroll, scroll?.y, thinScrollbar, visualHorizontalScroll]);
+
+  const bodyViewportObserverRef = React.useRef<{
+    element: HTMLElement;
+    disconnect: () => void;
+  } | null>(null);
+  // A custom body can mount late or replace its DOM without changing the
+  // renderer identity. Compare the actual ref after every commit; unchanged
+  // targets require neither another observation nor another layout read.
+  useLayoutEffect(() => {
+    const element = columnResizeEnabled ? getDOM(scrollBodyRef.current) : null;
+    if (bodyViewportObserverRef.current?.element === element) {
+      return;
+    }
+    bodyViewportObserverRef.current?.disconnect();
+    bodyViewportObserverRef.current = null;
+    if (!(element instanceof HTMLElement) || !window.ResizeObserver) {
+      return;
+    }
+
+    // The shared observer deduplicates by border/offset size, losing changes to
+    // clientWidth when a vertical scrollbar appears inside an unchanged box.
+    let lastWidth = element.clientWidth;
+    // A replacement body may already have a different gutter on mount. The
+    // ref includes measurements committed earlier in this layout pass, so the
+    // initial native body is not measured twice.
+    if (lastWidth !== measuredViewportWidthRef.current) {
+      commitMeasuredWidths();
+    }
+    let frame: number | null = null;
+    const observer = new window.ResizeObserver(() => {
+      const width = element.clientWidth;
+      if (width === lastWidth) {
+        return;
+      }
+      lastWidth = width;
+      if (width === measuredViewportWidthRef.current) {
+        return;
+      }
+      if (frame === null) {
+        // Coalesce notifications and keep layout writes out of the RO delivery
+        // cycle. React-driven gutter changes are already measured before paint.
+        frame = window.requestAnimationFrame(() => {
+          frame = null;
+          scheduleViewportMeasure(element);
+        });
+      }
+    });
+    observer.observe(element);
+    bodyViewportObserverRef.current = {
+      element,
+      disconnect: () => {
+        observer.disconnect();
+        if (frame !== null) {
+          window.cancelAnimationFrame(frame);
+        }
+      },
+    };
+  });
+  useLayoutEffect(() => () => {
+    bodyViewportObserverRef.current?.disconnect();
+    bodyViewportObserverRef.current = null;
+  }, []);
 
   // KeepAlive toggles ancestor `display` without re-rendering Table. Catch that
   // mutation in the same turn and measure before paint; ResizeObserver can be late.
@@ -906,16 +971,6 @@ const Table = <RecordType extends DefaultRecordType>(
         >
           {bodyTableNode}
         </div>
-      );
-    }
-
-    if (columnResizeEnabled && React.isValidElement(bodyContent)) {
-      bodyContent = (
-        <ResizeObserver
-          onResize={(_size, element) => scheduleViewportMeasure(element)}
-        >
-          {bodyContent}
-        </ResizeObserver>
       );
     }
 

@@ -210,6 +210,245 @@ const columns = [
 ]
 
 describe('Table', () => {
+  it('reflows an active resize drag when its viewport changes without another pointer move', async () => {
+    mockTableBoxWidth(1248)
+    let viewportWidth = 1248
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('ant-table-body') ? viewportWidth : 1248
+    })
+    const rafQueue: FrameRequestCallback[] = []
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      rafQueue.push(callback)
+      return rafQueue.length
+    })
+    const errors = vi.spyOn(console, 'error')
+    const { container } = render(
+      <Table<RowData>
+        rowKey="id"
+        columnResize
+        pagination={false}
+        scroll={{ y: 320 }}
+        columns={[{ ...columns[0], width: 568 }, { ...columns[1], width: 600 }]}
+        dataSource={data}
+        summary={(_rows, context) => (
+          <Table.Summary fixed="bottom">
+            <Table.Summary.Row>
+              {context.columns.map((column) => <Table.Summary.Cell key={column.key} index={column.index}>Total</Table.Summary.Cell>)}
+            </Table.Summary.Row>
+          </Table.Summary>
+        )}
+      />,
+    )
+    const flushFrames = async () => act(async () => {
+      rafQueue.splice(0).forEach((callback) => callback(0))
+      await Promise.resolve()
+    })
+    const handle = container.querySelector<HTMLElement>('.ant-table-cell-resize-handle')!
+    fireEvent.pointerDown(handle, { clientX: 100, pointerId: 1 })
+    fireEvent.pointerMove(document, { clientX: 140, pointerId: 1 })
+    await flushFrames()
+    expect(container.querySelector<HTMLElement>('.ant-table-body col')?.style.width).toBe('608px')
+
+    viewportWidth = 1238
+    flushResizeObservers()
+    await flushFrames()
+    expect(container.querySelector<HTMLElement>('.ant-table-body table')?.style.width).toBe('1238px')
+    expect(container.querySelector<HTMLElement>('div.ant-table-summary table')?.style.width).toBe('1238px')
+    viewportWidth = 1100
+    flushResizeObservers()
+    await flushFrames()
+    expect(container.querySelector<HTMLElement>('.ant-table-body table')?.style.width).toBe('1208px')
+    expect(container.querySelector('.ant-table-cell-resize-filler')).toBeNull()
+    expect(container.querySelector('.ant-table')?.classList.contains('ant-table-scroll-horizontal')).toBe(true)
+    fireEvent.pointerUp(document, { clientX: 140, pointerId: 1 })
+    expect(container.querySelector<HTMLElement>('.ant-table-body col')?.style.width).toBe('608px')
+    expect(errors.mock.calls.flat().some((value) => String(value).includes('flushSync'))).toBe(false)
+  })
+
+  it('observes a custom scroll body that first mounts after data arrives', async () => {
+    mockTableBoxWidth(1248)
+    let viewportWidth = 1248
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.customScrollBody !== undefined ? viewportWidth : 1248
+    })
+    const CustomBody = React.forwardRef<{ scrollLeft: number }>((_props, ref) => {
+      const nativeRef = React.useRef<HTMLDivElement>(null)
+      React.useImperativeHandle(ref, () => nativeRef.current!)
+      return <div ref={nativeRef} data-custom-scroll-body="">Custom rows</div>
+    })
+    const body: NonNullable<TableProps<RowData>['components']>['body'] = (rows, info) => rows.length
+      ? <CustomBody key={rows[0].id} ref={info.ref} />
+      : null
+    const table = (rows: RowData[]) => (
+      <Table<RowData>
+        rowKey="id"
+        columnResize
+        pagination={false}
+        scroll={{ y: 320 }}
+        components={{ body }}
+        columns={[{ ...columns[0], width: 568 }, { ...columns[1], width: 600 }]}
+        dataSource={rows}
+      />
+    )
+    const { container, rerender } = render(table([]))
+    rerender(table(data))
+    expect(container.querySelector<HTMLTableElement>('.ant-table-header table')?.style.width).toBe('1248px')
+    viewportWidth = 1238
+    await act(async () => {
+      resizeObserverCallbacks.forEach((callback) => callback([], {} as ResizeObserver))
+      await new Promise(window.requestAnimationFrame)
+    })
+    expect(container.querySelector<HTMLTableElement>('.ant-table-header table')?.style.width).toBe('1238px')
+    // Keep the same renderer and row count, but replace the native body node.
+    viewportWidth = 1228
+    rerender(table([{ id: 3, name: 'Replacement' }, data[1]]))
+    expect(container.querySelector<HTMLTableElement>('.ant-table-header table')?.style.width).toBe('1228px')
+    viewportWidth = 1218
+    await act(async () => {
+      resizeObserverCallbacks.forEach((callback) => callback([], {} as ResizeObserver))
+      await new Promise(window.requestAnimationFrame)
+    })
+    expect(container.querySelector<HTMLTableElement>('.ant-table-header table')?.style.width).toBe('1218px')
+  })
+
+  it('coalesces viewport changes and cancels pending measurement on unmount in StrictMode', () => {
+    mockTableBoxWidth(1248)
+    let viewportWidth = 1248
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('ant-table-body') ? viewportWidth : 1248
+    })
+    const frames = new Map<number, FrameRequestCallback>()
+    let frameId = 0
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frameId += 1
+      frames.set(frameId, callback)
+      return frameId
+    })
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      frames.delete(id)
+    })
+    const { container, unmount } = render(
+      <React.StrictMode>
+        <Table<RowData>
+          rowKey="id"
+          columnResize
+          pagination={false}
+          scroll={{ y: 320 }}
+          columns={[{ ...columns[0], width: 568 }, { ...columns[1], width: 600 }]}
+          dataSource={data}
+        />
+      </React.StrictMode>,
+    )
+    viewportWidth = 1238
+    flushResizeObservers()
+    viewportWidth = 1240
+    flushResizeObservers()
+    expect(frames.size).toBe(1)
+    act(() => {
+      const pending = [...frames.values()]
+      frames.clear()
+      pending.forEach((callback) => callback(0))
+    })
+    expect(container.querySelector<HTMLTableElement>('.ant-table-body table')?.style.width).toBe('1240px')
+    flushResizeObservers()
+    expect(frames.size).toBe(0)
+    viewportWidth = 1238
+    flushResizeObservers()
+    expect(frames.size).toBe(1)
+    unmount()
+    expect(frames.size).toBe(0)
+  })
+
+  it('refits the resize filler when only the body content box changes', async () => {
+    mockTableBoxWidth(1248)
+    let viewportWidth = 1248
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('ant-table-body') ? viewportWidth : 1248
+    })
+    const { container } = render(
+      <Table<RowData>
+        rowKey="id"
+        columnResize
+        pagination={false}
+        scroll={{ y: 320 }}
+        columns={[{ ...columns[0], width: 568 }, { ...columns[1], width: 600 }]}
+        dataSource={data}
+      />,
+    )
+    const body = container.querySelector<HTMLElement>('.ant-table-body')!
+    const notifyResize = async () => {
+      await act(async () => {
+        _rs!([{ target: body } as unknown as ResizeObserverEntry])
+        resizeObserverCallbacks.forEach((callback) => callback([], {} as ResizeObserver))
+        await Promise.resolve()
+        await new Promise(window.requestAnimationFrame)
+      })
+    }
+    await notifyResize()
+    expect(body.querySelector('table')?.style.width).toBe('1248px')
+    viewportWidth = 1238
+    await notifyResize()
+    expect(body.querySelector('table')?.style.width).toBe('1238px')
+    viewportWidth = 1248
+    await notifyResize()
+    expect(body.querySelector('table')?.style.width).toBe('1248px')
+    viewportWidth = 1400
+    await notifyResize()
+    expect(body.querySelector('table')?.style.width).toBe('1400px')
+    viewportWidth = 1000
+    await notifyResize()
+    expect(body.querySelector('table')?.style.width).toBe('1168px')
+    expect(body.querySelector('.ant-table-cell-resize-filler')).toBeNull()
+    expect(container.querySelector('.ant-table')?.classList.contains('ant-table-scroll-horizontal')).toBe(true)
+    viewportWidth = 1248
+    await notifyResize()
+    expect(body.querySelector('table')?.style.width).toBe('1248px')
+    expect(container.querySelector('.ant-table')?.classList.contains('ant-table-scroll-horizontal')).toBe(false)
+  })
+
+  it.each(['large', 'small'] as const)('refits the resize filler before paint when an empty %s fill table receives data', (size) => {
+    mockTableBoxWidth(1248)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('ant-table-body')) {
+        return this.style.overflowY === 'scroll' ? 1238 : 1248
+      }
+      return 1248
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(320)
+    const resizeColumns = [
+      { ...columns[0], width: 568 },
+      { ...columns[1], width: 600 },
+    ]
+    const table = (rows: RowData[]) => (
+      <Table<RowData>
+        rowKey="id"
+        size={size}
+        height="100%"
+        thinScrollbar
+        columnResize
+        pagination={false}
+        columns={resizeColumns}
+        dataSource={rows}
+        summary={() => (
+          <Table.Summary fixed="bottom">
+            <Table.Summary.Row><Table.Summary.Cell index={0} colSpan={2}>Total</Table.Summary.Cell></Table.Summary.Row>
+          </Table.Summary>
+        )}
+      />
+    )
+    const { container, rerender } = render(table([]))
+    const bodyTable = () => container.querySelector<HTMLTableElement>('.ant-table-body table')!
+    expect(bodyTable().style.width).toBe('1248px')
+    expect(bodyTable().querySelector('col:last-child')?.getAttribute('style')).toContain('80px')
+
+    // No border-box resize notification: only the body's scrollbar gutter changes.
+    rerender(table(data))
+    expect(bodyTable().style.width).toBe('1238px')
+    expect(bodyTable().querySelector('col:last-child')?.getAttribute('style')).toContain('70px')
+    rerender(table([]))
+    expect(bodyTable().style.width).toBe('1248px')
+  })
+
   it('keeps summary context stable for sortable/filterable headers when only data changes', () => {
     const summary = vi.fn<NonNullable<TableProps<RowData>['summary']>>(() => null)
     const sortableColumns = [{ ...columns[0], sorter: true, filters: [{ text: 'One', value: 1 }] }, columns[1]]
