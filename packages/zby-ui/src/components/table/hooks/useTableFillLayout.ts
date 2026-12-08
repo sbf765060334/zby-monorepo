@@ -144,22 +144,26 @@ export default function useTableFillLayout({
 
   const refreshObservedNodes = React.useCallback(
     (root: HTMLDivElement) => {
+      const observer = observerRef.current
+      // Layout measurement can run before the observer effect creates it.
+      // Only record nodes that this observer actually subscribes to.
+      if (!observer) return false
+
       const nextNodes = collectObservedNodes(root, prefixCls)
       const nextNodeSet = new Set(nextNodes)
       const observedNodes = observedNodesRef.current
-      const observer = observerRef.current
       let changed = nextNodeSet.size !== observedNodes.size
 
       observedNodes.forEach((node) => {
         if (!nextNodeSet.has(node)) {
-          observer?.unobserve(node)
+          observer.unobserve(node)
           changed = true
         }
       })
 
       nextNodes.forEach((node) => {
         if (!observedNodes.has(node)) {
-          observer?.observe(node)
+          observer.observe(node)
           changed = true
         }
       })
