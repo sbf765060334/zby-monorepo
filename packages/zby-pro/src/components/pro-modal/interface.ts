@@ -12,8 +12,9 @@ export interface ProModalProps extends Omit<ModalProps, 'prefixCls'> {
   /**
    * 弹窗盒子的最大高度，接受任意 CSS 高度。
    * 数字按像素处理。要跟着视口走，传 `calc(100vh - 120px)` 或 `70vh`，不用自己量当前视口像素。
-   * 未传时桌面端为 `calc(100vh - 200px)`，窄屏为 `calc(100vh - marginXS * 2)`。
+   * 未传时桌面端为 `calc(100vh - 200px)`，窄屏或视口高度不超过 600px 时为 `calc(100vh - marginXS * 2)`。
    * 传入后两种宽度都使用该值。
+   * 高度不足以容纳标题、底部操作区和 96px 内容区时，改为整个弹窗滚动，允许内容超出此上限。
    */
   viewportMaxHeight?: React.CSSProperties['maxHeight']
   /**

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import * as React from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -44,6 +44,49 @@ function renderModal(ui: React.ReactElement) {
 }
 
 describe('ProModal', () => {
+  it.each(['max-height', 'fill'] as const)('keeps content reachable and restores %s mode when space returns', (bodyHeightMode) => {
+    let budget = '150px'
+    const originalComputedStyle = window.getComputedStyle.bind(window)
+    const styles = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const result = originalComputedStyle(element, pseudo)
+      if (element.classList.contains('ant-modal')) {
+        return new Proxy(result, {
+          get: (target, key) => {
+            if (key === 'maxHeight') return budget
+            if (key === 'getPropertyValue') return (name: string) => name === '--ant-pro-modal-max-height' ? budget : target.getPropertyValue(name)
+            return Reflect.get(target, key)
+          },
+        })
+      }
+      return result
+    })
+    const rectangles = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, 100, this.classList.contains('ant-modal-container') ? 100 : 40)
+    })
+    const heights = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('ant-modal-container') ? 100 : 40
+    })
+    try {
+      const { container } = renderModal(
+        <ProModal open centered getContainer={false} bodyHeightMode={bodyHeightMode} title="Demo">
+          reachable content
+        </ProModal>,
+      )
+      expect(container.querySelector('.ant-pro-modal-outer-scroll')).not.toBeNull()
+      expect(screen.getByText('reachable content')).toBeTruthy()
+      act(() => {
+        budget = '500px'
+        window.dispatchEvent(new Event('resize'))
+      })
+      expect(container.querySelector('.ant-pro-modal-outer-scroll')).toBeNull()
+      expect(container.querySelector(`.ant-pro-modal-body-height-mode-${bodyHeightMode}`)).not.toBeNull()
+    } finally {
+      styles.mockRestore()
+      rectangles.mockRestore()
+      heights.mockRestore()
+    }
+  })
+
   it('defaults to max-height body mode', () => {
     const { container } = renderModal(
       <ProModal open getContainer={false} title="Demo">

@@ -15,12 +15,14 @@ type ProModalToken = GlobalToken & {
 const genProModalStyle = (token: ProModalToken): CSSObject => {
   const { antCls, compactViewportBudget, componentCls, viewportBudget } = token
   const modalMaxHeightVar = `--${componentCls.replace('.', '')}-max-height`
+  const resolvedMaxHeight = `var(--${componentCls.replace('.', '')}-resolved-max-height, var(${modalMaxHeightVar}))`
 
   return {
     [componentCls]: {
+      [`${componentCls}-measure`]: { maxHeight: 'inherit', height: '100%' },
       [`${antCls}-modal`]: {
         [modalMaxHeightVar]: viewportBudget,
-        maxHeight: `var(${modalMaxHeightVar})`,
+        maxHeight: resolvedMaxHeight,
 
         [`${antCls}-modal-render`]: {
           maxHeight: 'inherit',
@@ -52,7 +54,7 @@ const genProModalStyle = (token: ProModalToken): CSSObject => {
 
       [`&${componentCls}-body-height-mode-fill`]: {
         [`${antCls}-modal`]: {
-          height: `var(${modalMaxHeightVar})`,
+          height: resolvedMaxHeight,
 
           [`${antCls}-modal-render`]: {
             height: '100%',
@@ -75,6 +77,32 @@ const genProModalStyle = (token: ProModalToken): CSSObject => {
         [`${antCls}-modal`]: {
           top: 0,
           [modalMaxHeightVar]: compactViewportBudget,
+        },
+      },
+      '@media (max-height: 600px)': {
+        [`${antCls}-modal`]: {
+          top: unit(token.marginXS),
+          [modalMaxHeightVar]: compactViewportBudget,
+          paddingBottom: unit(token.marginXS),
+        },
+      },
+      [`&${componentCls}-outer-scroll`]: {
+        [`${antCls}-modal-wrap`]: {
+          '&::before': { display: 'none' },
+        },
+        [`${antCls}-modal`]: {
+          top: unit(token.marginXS),
+          height: 'auto',
+          verticalAlign: 'top',
+          paddingBottom: unit(token.marginXS),
+          [`${antCls}-modal-render, ${componentCls}-measure, ${antCls}-modal-container`]: {
+            height: 'auto',
+            maxHeight: 'none',
+          },
+          [`${antCls}-modal-body`]: {
+            flex: 'none',
+            overflow: 'visible',
+          },
         },
       },
     },
