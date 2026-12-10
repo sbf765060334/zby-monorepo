@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import * as React from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -44,7 +44,7 @@ function renderModal(ui: React.ReactElement) {
 }
 
 describe('ProModal', () => {
-  it.each(['max-height', 'fill'] as const)('keeps content reachable and restores %s mode when space returns', (bodyHeightMode) => {
+  it.each(['max-height', 'fill'] as const)('keeps content reachable and restores %s mode when space returns', async (bodyHeightMode) => {
     let budget = '150px'
     const originalComputedStyle = window.getComputedStyle.bind(window)
     const styles = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
@@ -78,7 +78,7 @@ describe('ProModal', () => {
         budget = '500px'
         window.dispatchEvent(new Event('resize'))
       })
-      expect(container.querySelector('.ant-pro-modal-outer-scroll')).toBeNull()
+      await waitFor(() => expect(container.querySelector('.ant-pro-modal-outer-scroll')).toBeNull())
       expect(container.querySelector(`.ant-pro-modal-body-height-mode-${bodyHeightMode}`)).not.toBeNull()
     } finally {
       styles.mockRestore()

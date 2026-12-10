@@ -27,11 +27,16 @@ export function ProModal({
 
   React.useEffect(() => {
     const root = measureRoot
-    if (!root) return
+    if (!root || !rest.open) return
     const modal = root.closest(`.${getPrefixCls('modal')}`)
     const container = root.querySelector<HTMLElement>(`.${getPrefixCls('modal-container')}`)
     const body = root.querySelector<HTMLElement>(`.${getPrefixCls('modal-body')}`)
     if (!(modal instanceof HTMLElement) || !container || !body) return
+    let probe: HTMLDivElement | undefined
+    let frame: number | undefined
+    let lastOuterScroll: boolean | undefined
+    let observer: ResizeObserver
+    let probeExpression: string | undefined
     const update = () => {
       // offsetHeight excludes the opening animation's scale transform.
       const chromeHeight = container.offsetHeight - body.offsetHeight
@@ -41,37 +46,62 @@ export function ProModal({
       if (!/^[\d.]+px$/.test(expression)) {
         // Let CSS resolve percentages, calc(), min() and theme variables. Fixing the
         // result in pixels also prevents inherited percentage limits compounding.
-        const probe = document.createElement('div')
-        Object.assign(probe.style, {
-          position: 'fixed',
-          height: expression,
-          width: '0',
-          visibility: 'hidden',
-          pointerEvents: 'none',
-          padding: '0',
-          border: '0',
-          overflow: 'hidden',
-        })
-        // Keep the probe outside the animated modal: transforms establish a
-        // containing block and would make fixed percentage heights self-referential.
-        modal.parentElement?.append(probe)
+        if (!probe) {
+          probe = document.createElement('div')
+          Object.assign(probe.style, {
+            position: 'fixed',
+            top: '0',
+            left: '0',
+            height: expression,
+            width: '0',
+            visibility: 'hidden',
+            pointerEvents: 'none',
+            padding: '0',
+            border: '0',
+            overflow: 'hidden',
+          })
+          // Keep the probe outside the animated modal: transforms establish a
+          // containing block and would make fixed percentage heights self-referential.
+          modal.parentElement?.append(probe)
+          observer.observe(probe)
+        }
+        if (probeExpression !== expression) {
+          probe.style.height = expression
+          probeExpression = expression
+        }
         budget = probe.offsetHeight
-        probe.remove()
       }
-      if (Number.isFinite(budget)) modal.style.setProperty(`--${prefixCls}-resolved-max-height`, `${budget}px`)
       const viewportHeight = modal.parentElement?.clientHeight || Number.POSITIVE_INFINITY
       const edgeSpace = Number.parseFloat(computed.paddingBottom) || 0
-      setOuterScroll(Number.isFinite(budget) && Math.min(budget, viewportHeight - edgeSpace * 2) < chromeHeight + 96)
+      const nextOuterScroll = Number.isFinite(budget) && Math.min(budget, viewportHeight - edgeSpace * 2) < chromeHeight + 96
+      const resolvedVar = `--${prefixCls}-resolved-max-height`
+      const resolvedHeight = `${budget}px`
+      if (Number.isFinite(budget) && modal.style.getPropertyValue(resolvedVar) !== resolvedHeight) {
+        modal.style.setProperty(resolvedVar, resolvedHeight)
+      }
+      if (lastOuterScroll !== nextOuterScroll) {
+        lastOuterScroll = nextOuterScroll
+        setOuterScroll(nextOuterScroll)
+      }
     }
-    const observer = new ResizeObserver(update)
+    const schedule = () => {
+      if (frame !== undefined) return
+      frame = window.requestAnimationFrame(() => {
+        frame = undefined
+        update()
+      })
+    }
+    observer = new ResizeObserver(schedule)
     observer.observe(container)
     observer.observe(body)
     observer.observe(modal)
-    window.addEventListener('resize', update)
+    window.addEventListener('resize', schedule)
     update()
     return () => {
       observer.disconnect()
-      window.removeEventListener('resize', update)
+      if (frame !== undefined) window.cancelAnimationFrame(frame)
+      probe?.remove()
+      window.removeEventListener('resize', schedule)
     }
   }, [measureRoot, rest.open, viewportMaxHeight, getPrefixCls, maxHeightVar, prefixCls])
 
