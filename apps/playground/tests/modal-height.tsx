@@ -6,16 +6,14 @@ import type { ProModalProps } from '../../../packages/zby-pro/src/components/pro
 declare global {
   interface Window {
     updateModal: (options?: Partial<ProModalProps>) => void
-    wrapModal: () => void
   }
 }
 
 const root = createRoot(document.getElementById('root')!)
 window.updateModal = (options = {}) => flushSync(() => root.render(
   <ProModal open title="Title" {...options}>
-    <div style={{ height: 600 }}><input aria-label="first" />Content</div>
+    <div style={{ height: 600, flexShrink: 0 }}><input aria-label="first" />Content</div>
     <input aria-label="last" />
   </ProModal>,
 ))
 window.updateModal()
-window.wrapModal = () => window.updateModal({ modalRender: (node) => <section>{node}</section> })

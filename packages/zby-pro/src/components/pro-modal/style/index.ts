@@ -15,14 +15,12 @@ type ProModalToken = GlobalToken & {
 const genProModalStyle = (token: ProModalToken): CSSObject => {
   const { antCls, compactViewportBudget, componentCls, viewportBudget } = token
   const modalMaxHeightVar = `--${componentCls.replace('.', '')}-max-height`
-  const resolvedMaxHeight = `var(--${componentCls.replace('.', '')}-resolved-max-height, var(${modalMaxHeightVar}))`
 
   return {
     [componentCls]: {
-      [`${componentCls}-measure`]: { maxHeight: 'inherit', height: '100%' },
       [`${antCls}-modal`]: {
         [modalMaxHeightVar]: viewportBudget,
-        maxHeight: resolvedMaxHeight,
+        maxHeight: `var(${modalMaxHeightVar})`,
 
         [`${antCls}-modal-render`]: {
           maxHeight: 'inherit',
@@ -54,7 +52,7 @@ const genProModalStyle = (token: ProModalToken): CSSObject => {
 
       [`&${componentCls}-body-height-mode-fill`]: {
         [`${antCls}-modal`]: {
-          height: resolvedMaxHeight,
+          height: `var(${modalMaxHeightVar})`,
 
           [`${antCls}-modal-render`]: {
             height: '100%',
@@ -86,22 +84,27 @@ const genProModalStyle = (token: ProModalToken): CSSObject => {
           paddingBottom: unit(token.marginXS),
         },
       },
-      [`&${componentCls}-outer-scroll`]: {
-        [`${antCls}-modal-wrap`]: {
-          '&::before': { display: 'none' },
-        },
-        [`${antCls}-modal`]: {
-          top: unit(token.marginXS),
-          height: 'auto',
-          verticalAlign: 'top',
-          paddingBottom: unit(token.marginXS),
-          [`${antCls}-modal-render, ${componentCls}-measure, ${antCls}-modal-container`]: {
+      // When the viewport is too short, let the existing Modal wrap scroll all
+      // content instead of squeezing the body between the header and footer.
+      '@media (max-height: 360px)': {
+        '&&': {
+          [`${antCls}-modal-wrap`]: {
+            '&::before': { display: 'none' },
+          },
+          [`${antCls}-modal`]: {
+            top: unit(token.marginXS),
             height: 'auto',
             maxHeight: 'none',
-          },
-          [`${antCls}-modal-body`]: {
-            flex: 'none',
-            overflow: 'visible',
+            verticalAlign: 'top',
+            paddingBottom: unit(token.marginXS),
+            [`${antCls}-modal-render, ${antCls}-modal-container`]: {
+              height: 'auto',
+              maxHeight: 'none',
+            },
+            [`${antCls}-modal-body`]: {
+              flex: 'none',
+              overflow: 'visible',
+            },
           },
         },
       },

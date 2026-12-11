@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import * as React from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -10,21 +10,7 @@ import { ProModal } from '..'
 const originalResizeObserver = globalThis.ResizeObserver
 const originalMatchMedia = window.matchMedia
 
-class TestResizeObserver implements ResizeObserver {
-  static notifications = new Set<() => void>()
-  private readonly notify: () => void
-  constructor(callback: ResizeObserverCallback) {
-    this.notify = () => callback([], this)
-    TestResizeObserver.notifications.add(this.notify)
-  }
-
-  observe() {}
-  unobserve() {}
-  disconnect() { TestResizeObserver.notifications.delete(this.notify) }
-}
-
 beforeAll(() => {
-  vi.stubGlobal('ResizeObserver', TestResizeObserver)
   window.matchMedia = vi.fn().mockImplementation((media: string) => ({
     matches: false,
     media,
@@ -51,68 +37,24 @@ function renderModal(ui: React.ReactElement) {
 }
 
 describe('ProModal', () => {
-  it.each([
-    ['max-height', true],
-    ['fill', true],
-    ['max-height', false],
-    ['fill', false],
-  ] as const)('restores %s mode with ResizeObserver available=%s', async (bodyHeightMode, available) => {
-    vi.stubGlobal('ResizeObserver', available ? TestResizeObserver : undefined)
-    let budget = '150px'
-    const originalComputedStyle = window.getComputedStyle.bind(window)
-    const styles = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
-      const result = originalComputedStyle(element, pseudo)
-      if (element.classList.contains('ant-modal')) {
-        return new Proxy(result, {
-          get: (target, key) => {
-            if (key === 'maxHeight') return budget
-            if (key === 'getPropertyValue') return (name: string) => name === '--ant-pro-modal-max-height' ? budget : target.getPropertyValue(name)
-            return Reflect.get(target, key)
-          },
-        })
-      }
-      return result
-    })
-    const rectangles = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      return new DOMRect(0, 0, 100, this.classList.contains('ant-modal-container') ? 100 : 40)
-    })
-    const heights = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.classList.contains('ant-modal-container') ? 100 : 40
-    })
-    try {
-      const { container } = renderModal(
-        <ProModal open centered getContainer={false} bodyHeightMode={bodyHeightMode} title="Demo">
-          reachable content
-        </ProModal>,
-      )
-      expect(container.querySelector('.ant-pro-modal-outer-scroll')).not.toBeNull()
-      expect(screen.getByText('reachable content')).toBeTruthy()
-      act(() => {
-        budget = '500px'
-        if (available) TestResizeObserver.notifications.forEach((notify) => notify())
-        else window.dispatchEvent(new Event('resize'))
-      })
-      await waitFor(() => expect(container.querySelector('.ant-pro-modal-outer-scroll')).toBeNull())
-      expect(container.querySelector(`.ant-pro-modal-body-height-mode-${bodyHeightMode}`)).not.toBeNull()
-    } finally {
-      styles.mockRestore()
-      rectangles.mockRestore()
-      heights.mockRestore()
-      vi.stubGlobal('ResizeObserver', TestResizeObserver)
-    }
+  it('passes custom modalRender through without adding a measurement wrapper', () => {
+    const { container } = renderModal(
+      <ProModal open getContainer={false} modalRender={(node) => <section data-testid="custom-modal">{node}</section>}>
+        body
+      </ProModal>,
+    )
+    expect(screen.getByTestId('custom-modal').textContent).toContain('body')
+    expect(container.querySelector('.ant-pro-modal-measure')).toBeNull()
   })
 
-  it('measures CSS expressions and cleans up without ResizeObserver', () => {
+  it('opens without ResizeObserver', () => {
     vi.stubGlobal('ResizeObserver', undefined)
     try {
-      const { container, unmount } = renderModal(<ProModal open getContainer={false}>body</ProModal>)
-      const wrap = container.querySelector('.ant-modal-wrap')!
-      expect(wrap.querySelector('[style*="position: fixed"]')).not.toBeNull()
-      act(() => window.dispatchEvent(new Event('resize')))
+      const { unmount } = renderModal(<ProModal open getContainer={false}>body</ProModal>)
+      expect(screen.getByText('body')).toBeTruthy()
       unmount()
-      expect(wrap.querySelector('[style*="position: fixed"]')).toBeNull()
     } finally {
-      vi.stubGlobal('ResizeObserver', TestResizeObserver)
+      vi.stubGlobal('ResizeObserver', originalResizeObserver)
     }
   })
 
