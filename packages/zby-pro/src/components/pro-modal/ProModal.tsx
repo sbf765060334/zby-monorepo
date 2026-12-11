@@ -22,6 +22,9 @@ export function ProModal({
   const prefixCls = getPrefixCls('pro-modal', customizePrefixCls)
   const [hashId, cssVarCls] = useStyle(prefixCls)
   const maxHeightVar = `--${prefixCls}-max-height`
+  // Keep the inline style's existing precedence, but route it through the same
+  // budget as fill height and overflow detection (including percentage values).
+  const effectiveMaxHeight = style?.maxHeight ?? viewportMaxHeight
   const [measureRoot, setMeasureRoot] = React.useState<HTMLDivElement | null>(null)
   const [outerScroll, setOuterScroll] = React.useState(false)
 
@@ -35,15 +38,15 @@ export function ProModal({
     let probe: HTMLDivElement | undefined
     let frame: number | undefined
     let lastOuterScroll: boolean | undefined
-    let observer: ResizeObserver
+    let observer: ResizeObserver | undefined
     let probeExpression: string | undefined
     const update = () => {
       // offsetHeight excludes the opening animation's scale transform.
       const chromeHeight = container.offsetHeight - body.offsetHeight
       const computed = getComputedStyle(modal)
       const expression = computed.getPropertyValue(maxHeightVar).trim() || computed.maxHeight
-      let budget = Number.parseFloat(expression)
-      if (!/^[\d.]+px$/.test(expression)) {
+      let budget = expression === 'none' ? Number.POSITIVE_INFINITY : Number.parseFloat(expression)
+      if (expression !== 'none' && !/^[\d.]+px$/.test(expression)) {
         // Let CSS resolve percentages, calc(), min() and theme variables. Fixing the
         // result in pixels also prevents inherited percentage limits compounding.
         if (!probe) {
@@ -63,7 +66,7 @@ export function ProModal({
           // Keep the probe outside the animated modal: transforms establish a
           // containing block and would make fixed percentage heights self-referential.
           modal.parentElement?.append(probe)
-          observer.observe(probe)
+          observer?.observe(probe)
         }
         if (probeExpression !== expression) {
           probe.style.height = expression
@@ -73,11 +76,13 @@ export function ProModal({
       }
       const viewportHeight = modal.parentElement?.clientHeight || Number.POSITIVE_INFINITY
       const edgeSpace = Number.parseFloat(computed.paddingBottom) || 0
-      const nextOuterScroll = Number.isFinite(budget) && Math.min(budget, viewportHeight - edgeSpace * 2) < chromeHeight + 96
+      const nextOuterScroll = !Number.isNaN(budget) && Math.min(budget, viewportHeight - edgeSpace * 2) < chromeHeight + 96
       const resolvedVar = `--${prefixCls}-resolved-max-height`
       const resolvedHeight = `${budget}px`
       if (Number.isFinite(budget) && modal.style.getPropertyValue(resolvedVar) !== resolvedHeight) {
         modal.style.setProperty(resolvedVar, resolvedHeight)
+      } else if (expression === 'none' && modal.style.getPropertyValue(resolvedVar)) {
+        modal.style.removeProperty(resolvedVar)
       }
       if (lastOuterScroll !== nextOuterScroll) {
         lastOuterScroll = nextOuterScroll
@@ -91,19 +96,21 @@ export function ProModal({
         update()
       })
     }
-    observer = new ResizeObserver(schedule)
-    observer.observe(container)
-    observer.observe(body)
-    observer.observe(modal)
+    // Environments without ResizeObserver still get initial and viewport-resize
+    // measurements; element-only changes require the native API or a polyfill.
+    observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : undefined
+    observer?.observe(container)
+    observer?.observe(body)
+    observer?.observe(modal)
     window.addEventListener('resize', schedule)
     update()
     return () => {
-      observer.disconnect()
+      observer?.disconnect()
       if (frame !== undefined) window.cancelAnimationFrame(frame)
       probe?.remove()
       window.removeEventListener('resize', schedule)
     }
-  }, [measureRoot, rest.open, viewportMaxHeight, getPrefixCls, maxHeightVar, prefixCls])
+  }, [measureRoot, rest.open, effectiveMaxHeight, modalRender, getPrefixCls, maxHeightVar, prefixCls])
 
   return (
     <Modal
@@ -115,9 +122,10 @@ export function ProModal({
       )}
       style={{
         ...style,
-        ...(viewportMaxHeight == null
+        maxHeight: undefined,
+        ...(effectiveMaxHeight == null
           ? null
-          : { [maxHeightVar]: toCssSize(viewportMaxHeight) }),
+          : { [maxHeightVar]: toCssSize(effectiveMaxHeight) }),
       }}
       rootClassName={clsx(
         prefixCls,

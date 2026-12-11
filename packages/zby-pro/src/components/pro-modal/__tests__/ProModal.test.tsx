@@ -11,9 +11,16 @@ const originalResizeObserver = globalThis.ResizeObserver
 const originalMatchMedia = window.matchMedia
 
 class TestResizeObserver implements ResizeObserver {
+  static notifications = new Set<() => void>()
+  private readonly notify: () => void
+  constructor(callback: ResizeObserverCallback) {
+    this.notify = () => callback([], this)
+    TestResizeObserver.notifications.add(this.notify)
+  }
+
   observe() {}
   unobserve() {}
-  disconnect() {}
+  disconnect() { TestResizeObserver.notifications.delete(this.notify) }
 }
 
 beforeAll(() => {
@@ -44,7 +51,13 @@ function renderModal(ui: React.ReactElement) {
 }
 
 describe('ProModal', () => {
-  it.each(['max-height', 'fill'] as const)('keeps content reachable and restores %s mode when space returns', async (bodyHeightMode) => {
+  it.each([
+    ['max-height', true],
+    ['fill', true],
+    ['max-height', false],
+    ['fill', false],
+  ] as const)('restores %s mode with ResizeObserver available=%s', async (bodyHeightMode, available) => {
+    vi.stubGlobal('ResizeObserver', available ? TestResizeObserver : undefined)
     let budget = '150px'
     const originalComputedStyle = window.getComputedStyle.bind(window)
     const styles = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
@@ -76,7 +89,8 @@ describe('ProModal', () => {
       expect(screen.getByText('reachable content')).toBeTruthy()
       act(() => {
         budget = '500px'
-        window.dispatchEvent(new Event('resize'))
+        if (available) TestResizeObserver.notifications.forEach((notify) => notify())
+        else window.dispatchEvent(new Event('resize'))
       })
       await waitFor(() => expect(container.querySelector('.ant-pro-modal-outer-scroll')).toBeNull())
       expect(container.querySelector(`.ant-pro-modal-body-height-mode-${bodyHeightMode}`)).not.toBeNull()
@@ -84,6 +98,21 @@ describe('ProModal', () => {
       styles.mockRestore()
       rectangles.mockRestore()
       heights.mockRestore()
+      vi.stubGlobal('ResizeObserver', TestResizeObserver)
+    }
+  })
+
+  it('measures CSS expressions and cleans up without ResizeObserver', () => {
+    vi.stubGlobal('ResizeObserver', undefined)
+    try {
+      const { container, unmount } = renderModal(<ProModal open getContainer={false}>body</ProModal>)
+      const wrap = container.querySelector('.ant-modal-wrap')!
+      expect(wrap.querySelector('[style*="position: fixed"]')).not.toBeNull()
+      act(() => window.dispatchEvent(new Event('resize')))
+      unmount()
+      expect(wrap.querySelector('[style*="position: fixed"]')).toBeNull()
+    } finally {
+      vi.stubGlobal('ResizeObserver', TestResizeObserver)
     }
   })
 

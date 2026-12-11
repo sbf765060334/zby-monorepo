@@ -59,6 +59,27 @@ async function main() {
     await page.waitForTimeout(400)
     assert.equal(await page.locator('.ant-pro-modal-outer-scroll').count(), 0, 'shortening header restores body scrolling')
     assert.deepEqual(errors, [], 'browser errors')
+    await page.setViewportSize({ width: 1200, height: 800 })
+    await page.evaluate(() => window.updateModal({ viewportMaxHeight: 'none' }))
+    await page.waitForTimeout(400)
+    assert.equal(await page.locator('.ant-pro-modal-outer-scroll').count(), 0, 'none must not be interpreted as zero height')
+    await page.evaluate(() => window.updateModal())
+    await page.waitForTimeout(100)
+    await page.evaluate(() => window.wrapModal())
+    await page.setViewportSize({ width: 1200, height: 140 })
+    await page.waitForTimeout(400)
+    assert.ok(await page.locator('.ant-pro-modal-outer-scroll').count(), 'changing modalRender must rebind measurement to the new content')
+    await page.setViewportSize({ width: 1200, height: 800 })
+    await page.evaluate(() => window.updateModal({ style: { maxHeight: 100 } }))
+    await page.waitForTimeout(400)
+    assert.ok(await page.locator('.ant-pro-modal-outer-scroll').count(), 'inline maxHeight must also activate fallback when body would collapse')
+    for (const bodyHeightMode of ['max-height', 'fill']) {
+      for (const [maxHeight, fallback] of [[100, true], [500, false], ['80%', false], ['calc(100vh - 700px)', true], ['none', false], [undefined, false]]) {
+        await page.evaluate(({ maxHeight, bodyHeightMode }) => window.updateModal({ bodyHeightMode, viewportMaxHeight: 500, style: { maxHeight } }), { maxHeight, bodyHeightMode })
+        await page.waitForTimeout(200)
+        assert.equal(!!await page.locator('.ant-pro-modal-outer-scroll').count(), fallback, `${bodyHeightMode}: inline ${maxHeight}`)
+      }
+    }
     process.stdout.write('PASS: both modes, height recovery, percentage/pixel budgets, keyboard reachability, oversized custom budget\n')
   } finally {
     await browser.close()
