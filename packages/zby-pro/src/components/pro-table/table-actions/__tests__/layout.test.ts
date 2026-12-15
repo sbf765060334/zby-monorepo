@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { distributeActionWidths, normalizeActionCount, resolveActionLayout } from '../layout'
+import { distributeActionWidths, naturalGridWidths, normalizeActionCount, resolveActionLayout } from '../layout'
 
 describe('action width distribution', () => {
   it.each([
@@ -16,6 +16,12 @@ describe('action width distribution', () => {
 })
 
 describe('responsive action layout', () => {
+  it('keeps natural grid tracks wide enough for every row and the more entry', () => {
+    const sizes = [56, 100, 80].map((natural) => ({ natural, minimum: 56 }))
+    expect(naturalGridWidths(sizes, 2, 120)).toEqual([80, 120])
+    expect(naturalGridWidths(sizes, 2)).toEqual([80, 100])
+  })
+
   const single = {
     actionCount: 4,
     limit: 3,

@@ -1,18 +1,19 @@
 import * as React from 'react'
 import { DownOutlined, LoadingOutlined } from '@ant-design/icons'
 import { useIntl } from '@zby/intl'
-import { Button, ConfigProvider, Dropdown, Popconfirm, theme, Tooltip } from 'antd'
+import { Button, ConfigProvider, Dropdown, Popconfirm, Tooltip } from 'antd'
 import type { MenuProps, TooltipProps } from 'antd'
 import { clsx } from 'clsx'
 
 import type { ProTableActionInfo, ProTableActionItem, ProTableActionsProps, ProTableActionTooltip } from '../interface'
-import { normalizeActionCount, resolveActionLayout } from './layout'
-import type { ActionSize } from './layout'
+import { useProTableActionsStyle } from '../style'
+import { naturalGridWidths, normalizeActionCount, resolveActionLayout } from './layout'
+import { actionMeasurementTargets, measureAction } from './measurement'
+import type { ActionMeasurement } from './measurement'
 
 const DEFAULT_MORE_ARROW = <DownOutlined aria-hidden />
 const DEFAULT_LOADING_ICON = <LoadingOutlined />
 const EXPOSED_BUTTON_STYLE = { paddingInline: 0, marginInline: 0 }
-const MIN_VISIBLE_TEXT_EM = 3
 
 function getLoadingDelay(loading: ProTableActionItem['loading']): number {
   return typeof loading === 'object' && typeof loading.delay === 'number' && loading.delay > 0 ? loading.delay : 0
@@ -54,8 +55,8 @@ function useActionLoading<RecordType>(items: ProTableActionItem<RecordType>[]) {
       currentTimers.clear()
     }
   }, [])
-  return (item: ProTableActionItem<RecordType>) => Boolean(item.loading) &&
-    (getLoadingDelay(item.loading) === 0 || active.has(item.key))
+  return React.useCallback((item: ProTableActionItem<RecordType>) => Boolean(item.loading) &&
+    (getLoadingDelay(item.loading) === 0 || active.has(item.key)), [active])
 }
 
 function isTooltipProps(tooltip: ProTableActionTooltip): tooltip is Omit<TooltipProps, 'children'> {
@@ -96,23 +97,6 @@ function collectText(node: React.ReactNode): string {
   return ''
 }
 
-// 文案被压缩后，scrollWidth 仍保留其完整宽度；图标、gap、padding 和边框也计入需求。
-// 这里按 Button 的直接子元素估算自然宽度，不通过克隆 DOM 测量。
-function measureButton(slot: HTMLElement): ActionSize {
-  const button = slot.querySelector('button')
-  if (!button) return { natural: 0, minimum: 0 }
-  const css = getComputedStyle(button)
-  const children = Array.from(button.children) as HTMLElement[]
-  const content = children.reduce((sum, child) => sum + Math.max(child.scrollWidth, child.getBoundingClientRect().width), 0)
-  const natural = content + Math.max(0, children.length - 1) * (Number.parseFloat(css.columnGap) || 0) +
-    (Number.parseFloat(css.paddingLeft) || 0) + (Number.parseFloat(css.paddingRight) || 0) +
-    (Number.parseFloat(css.borderLeftWidth) || 0) + (Number.parseFloat(css.borderRightWidth) || 0)
-  const label = button.querySelector<HTMLElement>('[data-action-label]')
-  const textWidth = label ? Math.max(label.scrollWidth, label.getBoundingClientRect().width) : 0
-  const fontSize = Number.parseFloat(label ? getComputedStyle(label).fontSize : css.fontSize) || Number.parseFloat(css.fontSize) || 14
-  return { natural, minimum: natural - textWidth + Math.min(textWidth, fontSize * MIN_VISIBLE_TEXT_EM) }
-}
-
 export function ProTableActions<RecordType>({
   actions,
   record,
@@ -129,7 +113,7 @@ export function ProTableActions<RecordType>({
 }: ProTableActionsProps<RecordType>) {
   const { getPrefixCls, button: buttonConfig } = React.useContext(ConfigProvider.ConfigContext)
   const prefixCls = getPrefixCls('pro-table', customizePrefixCls)
-  const { token } = theme.useToken()
+  const { token, hashId } = useProTableActionsStyle(prefixCls)
   const intl = useIntl()
   const moreHint = intl.getMessage('zby.pro.table.moreActions', '更多操作')
   // 先过滤权限/状态隐藏项，再计算外露数量，隐藏项不占网格槽位。
@@ -149,8 +133,9 @@ export function ProTableActions<RecordType>({
     ? intl.getMessage('zby.pro.table.more', '更多')
     : moreText
   const candidates = items.slice(0, visibleLimit)
+  const hasCandidates = candidates.length > 0
   const rootRef = React.useRef<HTMLDivElement>(null)
-  const [measurement, setMeasurement] = React.useState<{ available: number; sizes: ActionSize[]; more: number }>()
+  const [measurement, setMeasurement] = React.useState<{ available: number; sizes: ActionMeasurement[]; more: number }>()
   const constrained = (width ?? style?.width) !== undefined
   const gap = grid ? token.marginXS : token.marginXXS
   const resolved = resolveActionLayout({
@@ -165,17 +150,20 @@ export function ProTableActions<RecordType>({
   const overflow = items.slice(resolved.visibleCount)
   const isActionLoading = useActionLoading(items)
   const activeGrid = grid && resolved.visibleCount > 0
+  const gridWidths = activeGrid && !constrained && measurement?.sizes.length === candidates.length
+    ? naturalGridWidths(measurement.sizes.slice(0, resolved.visibleCount), resolved.columns, overflow.length ? measurement.more : undefined)
+    : undefined
   const measureRef = React.useRef<(() => void) | undefined>(undefined)
 
-  // 监听仅随宽度约束启停；测量读取当前 DOM，不捕获操作项或主题。
+  // 无宽度约束时也保持自然列宽稳定；全部收纳且无约束时无需测量。
   React.useLayoutEffect(() => {
     const root = rootRef.current
-    if (!root || !constrained) return
+    if (!root || (!constrained && !hasCandidates)) return
     let disposed = false
     let pending = false
     let observer: ResizeObserver | undefined
     let contentObserver: MutationObserver | undefined
-    const buttons = new Set<HTMLElement>()
+    const targets = new Set<Element>()
     const measure = () => {
       pending = false
       // 隐藏或脱离文档时保留有效布局；仍参与布局的真实零宽度需正常收纳。
@@ -183,16 +171,16 @@ export function ProTableActions<RecordType>({
       // 本次会读取完整当前 DOM，消费已覆盖的变更，避免随后重复测量。
       contentObserver?.takeRecords()
       // 自定义标签也可能自行替换节点，按当前 DOM 增减观察目标。
-      const nextButtons = new Set(root.querySelectorAll<HTMLElement>('[data-action-slot] button, [data-more-slot] button'))
-      buttons.forEach((button) => {
-        if (nextButtons.has(button)) return
-        observer?.unobserve(button)
-        buttons.delete(button)
+      const nextTargets = actionMeasurementTargets(root)
+      targets.forEach((target) => {
+        if (nextTargets.has(target)) return
+        observer?.unobserve(target)
+        targets.delete(target)
       })
-      nextButtons.forEach((button) => {
-        if (buttons.has(button)) return
-        observer?.observe(button)
-        buttons.add(button)
+      nextTargets.forEach((target) => {
+        if (targets.has(target)) return
+        observer?.observe(target)
+        targets.add(target)
       })
       const slots = Array.from(root.querySelectorAll<HTMLElement>('[data-action-slot]'))
       const more = root.querySelector<HTMLElement>('[data-more-slot]')
@@ -201,12 +189,12 @@ export function ProTableActions<RecordType>({
         // clientWidth 已排除边框，但包含 padding；两种盒模型都需扣除实际内边距。
         available: Math.max(0, root.clientWidth - (Number.parseFloat(rootStyle.paddingLeft) || 0) -
           (Number.parseFloat(rootStyle.paddingRight) || 0)),
-        sizes: slots.map(measureButton),
-        more: more ? measureButton(more).natural : 0,
+        sizes: slots.map(measureAction),
+        more: more ? measureAction(more).natural : 0,
       }
       // 宽度不变时复用状态，避免“测量 → setState → 测量”的重复渲染。
       setMeasurement((prev) => prev?.available === next.available && prev.more === next.more &&
-        prev.sizes.length === next.sizes.length && prev.sizes.every((size, i) => size.natural === next.sizes[i].natural && size.minimum === next.sizes[i].minimum) ? prev : next)
+        prev.sizes.length === next.sizes.length && prev.sizes.every((size, i) => size.natural === next.sizes[i].natural && size.minimum === next.sizes[i].minimum && size.iconSpace === next.sizes[i].iconSpace && size.labelText === next.sizes[i].labelText) ? prev : next)
     }
     // 合并同一轮通知，不将首帧及提交后的同步测量延后一帧。
     const scheduleMeasure = () => {
@@ -222,6 +210,9 @@ export function ProTableActions<RecordType>({
     // 只监听文本和节点增删，不监听本组件计算后写回的 style，避免宽度更新反复触发测量。
     contentObserver?.observe(root, { subtree: true, childList: true, characterData: true })
     document.fonts?.addEventListener('loadingdone', scheduleMeasure)
+    window.addEventListener('resize', scheduleMeasure)
+    root.addEventListener('load', scheduleMeasure, true)
+    root.addEventListener('error', scheduleMeasure, true)
     measureRef.current = measure
     return () => {
       disposed = true
@@ -229,30 +220,46 @@ export function ProTableActions<RecordType>({
       observer?.disconnect()
       contentObserver?.disconnect()
       document.fonts?.removeEventListener('loadingdone', scheduleMeasure)
+      window.removeEventListener('resize', scheduleMeasure)
+      root.removeEventListener('load', scheduleMeasure, true)
+      root.removeEventListener('error', scheduleMeasure, true)
     }
-  }, [constrained])
-  // 保留每次提交后的同步测量，覆盖 props、语言、主题及根节点样式变化。
+  }, [constrained, hasCandidates])
+  // 输入变化后同步测量；测量状态自身的提交不重复读取，内部尺寸交给观察器通知。
   React.useLayoutEffect(() => {
     measureRef.current?.()
-  })
+  }, [actions, record, index, layout, maxVisibleCount, width, moreText, moreButtonProps, dropdownProps, className, style, prefixCls, token, intl, buttonConfig, isActionLoading])
   // 菜单内确认框打开期间阻止非受控 Dropdown 收起，避免点击确认前触发器被卸载。
   // ref 供事件同步读取，state 驱动 open 的渲染。
-  const holdOpenRef = React.useRef(false)
-  const [holdingConfirm, setHoldingConfirm] = React.useState(false)
+  const confirmingKeyRef = React.useRef<React.Key | undefined>(undefined)
+  const [confirmingKey, setConfirmingKey] = React.useState<React.Key>()
   const [moreOpen, setMoreOpen] = React.useState(false)
+  const holdingConfirm = confirmingKey !== undefined && overflow.some((item) => item.key === confirmingKey && item.popconfirm)
+  React.useLayoutEffect(() => {
+    if (confirmingKey === undefined || holdingConfirm) return
+    confirmingKeyRef.current = undefined
+    setConfirmingKey(undefined)
+    setMoreOpen(false)
+  }, [confirmingKey, holdingConfirm])
   const isOpenControlled = Boolean(dropdownProps && 'open' in dropdownProps)
   const info = (item: ProTableActionItem<RecordType>): ProTableActionInfo<RecordType> => ({ record, index, key: item.key })
   const executeClick = (item: ProTableActionItem<RecordType>, loading = false) => {
     if (!item.disabled && !loading) void item.onClick?.(info(item))
   }
   // 配置二次确认时只在确认后执行；专用 onConfirm 优先，否则回退到 onClick。
-  // 原样返回 Promise，由 Popconfirm 管理 loading、成功关闭及失败后保留确认框。
+  // 由 Popconfirm 管理异步确认；链接只在确认成功后执行原生跳转。
   const executeConfirm = (item: ProTableActionItem<RecordType>, loading = false) => {
     if (item.disabled || loading || !item.popconfirm) return
-    if (item.popconfirm.onConfirm) {
-      return item.popconfirm.onConfirm(info(item))
-    }
-    return item.onClick?.(info(item))
+    const result = item.popconfirm.onConfirm ? item.popconfirm.onConfirm(info(item)) : item.onClick?.(info(item))
+    const href = item.href
+    if (!href) return result
+    return Promise.resolve(result).then(() => {
+      const link = document.createElement('a')
+      link.href = href
+      if (item.target) link.target = item.target
+      if (item.rel) link.rel = item.rel
+      link.click()
+    })
   }
   const wrapAction = (
     item: ProTableActionItem<RecordType>,
@@ -268,9 +275,12 @@ export function ProTableActions<RecordType>({
         onOpenChange={(open) => {
           popconfirm.onOpenChange?.(open)
           if (!overlay) return
-          holdOpenRef.current = open
-          setHoldingConfirm(open)
-          if (!open) {
+          if (open) {
+            confirmingKeyRef.current = item.key
+            setConfirmingKey(item.key)
+          } else if (confirmingKeyRef.current === item.key) {
+            confirmingKeyRef.current = undefined
+            setConfirmingKey(undefined)
             setMoreOpen(false)
           }
         }}
@@ -331,7 +341,7 @@ export function ProTableActions<RecordType>({
   return (
     <div
       ref={rootRef}
-      className={clsx(`${prefixCls}-actions`, className)}
+      className={clsx(`${prefixCls}-actions`, hashId, className)}
       style={{ display: 'inline-block', ...style, width: width ?? style?.width, minWidth: 0 }}
     >
       <div style={{
@@ -341,40 +351,61 @@ export function ProTableActions<RecordType>({
         columnGap: gap,
         rowGap: token.marginXXS,
         width: constrained ? '100%' : undefined,
-        gridTemplateColumns: activeGrid ? `repeat(${resolved.columns}, ${constrained ? 'minmax(0, 1fr)' : 'max-content'})` : undefined,
+        gridTemplateColumns: activeGrid ? gridWidths?.map((value) => `${value}px`).join(' ') ?? `repeat(${resolved.columns}, ${constrained ? 'minmax(0, 1fr)' : 'max-content'})` : undefined,
       }}
       >
         {candidates.map((item, position) => {
           const hidden = position >= resolved.visibleCount
           const { key, label, show: _show, tooltip: _tooltip, popconfirm, onClick: _onClick, ...buttonProps } = item
           const loading = isActionLoading(item)
-          const loadingIcon = (typeof item.loading === 'object' && item.loading.icon) || buttonConfig?.loadingIcon
+          const measured = measurement?.sizes[position]
+          const loadingIcon = (typeof item.loading === 'object' && item.loading.icon) || buttonConfig?.loadingIcon || DEFAULT_LOADING_ICON
+          const iconEnd = (item.iconPlacement ?? item.iconPosition) === 'end'
+          const icon = (
+            <span
+              data-action-icon=""
+              data-normal-icon={Boolean(item.icon)}
+              aria-hidden={!loading && !item.icon}
+              style={{ display: 'inline-grid', minWidth: '1em', alignItems: 'center' }}
+            >
+              <span aria-hidden={loading || !item.icon} style={{ gridArea: '1 / 1', visibility: loading ? 'hidden' : undefined }}>{item.icon}</span>
+              <span aria-hidden={!loading} style={{ gridArea: '1 / 1', visibility: loading ? undefined : 'hidden' }}>{loadingIcon}</span>
+            </span>
+          )
           const button = (
             <Button
               {...buttonProps}
-              // 延迟由共享状态管理，Button 只接收结果，保留自定义图标配置。
-              loading={loading && (typeof item.loading === 'object' ? { ...item.loading, delay: 0 } : true)}
-              icon={!loading && item.loading && loadingIcon ? item.icon || loadingIcon : item.icon}
+              data-action-control=""
+              // 槽位预算包含 padding 和 border，block 与显式宽度必须使用同一盒模型。
+              style={{ ...buttonProps.style, boxSizing: 'border-box' }}
+              // 两个图标共用同一槽位，避免进入 loading 时改变尺寸预算。
+              loading={loading ? { icon } : false}
+              icon={icon}
+              classNames={(info) => {
+                const names = typeof buttonProps.classNames === 'function' ? buttonProps.classNames(info) : buttonProps.classNames
+                return { ...names, icon: clsx(`${prefixCls}-actions-icon`, names?.icon) }
+              }}
               type={buttonProps.type ?? 'link'}
               size={buttonProps.size ?? 'small'}
-              title={buttonProps.title ?? ((constrained || grid) ? collectText(label) || undefined : undefined)}
-              style={{
-                ...EXPOSED_BUTTON_STYLE,
-                ...buttonProps.style,
-                ...(constrained ? {
-                  // 槽位负责列宽和对齐；按钮仅占内容宽度，槽位留白不参与按钮点击或弹层触发。
-                  // 普通横向模式沿用分配宽度；网格保留显式 width/block 的扩展意图。
-                  width: grid
-                    ? buttonProps.style?.width ?? (buttonProps.block ? '100%' : 'fit-content')
-                    : '100%',
-                  maxWidth: '100%',
-                  minWidth: 0,
-                  justifyContent: 'flex-start',
-                } : {}),
+              title={buttonProps.title ?? ((constrained || grid || loading) ? collectText(label) || undefined : undefined)}
+              onClick={(event) => {
+                if (popconfirm) event.preventDefault()
+                else executeClick(item, loading)
               }}
-              onClick={popconfirm ? undefined : () => executeClick(item, loading)}
             >
-              <span data-action-label="" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+              <span
+                data-action-label=""
+                style={{
+                  ...(!loading && !item.icon ? {
+                    [iconEnd ? 'marginInlineEnd' : 'marginInlineStart']: measured ? -measured.iconSpace : `calc(-1 * (1em + ${token.marginXS}px))`,
+                  } : {}),
+                }}
+              >
+                {label}
+                <span aria-hidden data-action-measure-wrap="">
+                  <span data-action-font-probe="" data-text={measured?.labelText ?? collectText(label)} />
+                </span>
+              </span>
             </Button>
           )
           return (
@@ -385,7 +416,7 @@ export function ProTableActions<RecordType>({
               style={{
                 minWidth: 0,
                 flex: 'none',
-                width: constrained && !grid ? resolved.widths?.[position] : undefined,
+                width: grid ? undefined : constrained ? resolved.widths?.[position] : measured?.natural,
                 gridColumn: activeGrid && !hidden ? position % resolved.columns + 1 : undefined,
                 gridRow: activeGrid && !hidden ? Math.floor(position / resolved.columns) + 1 : undefined,
                 // 保留被收纳的候选项供测量和恢复，零尺寸槽位不参与布局或触发交互。
@@ -420,7 +451,7 @@ export function ProTableActions<RecordType>({
                 onOpenChange={(open, openInfo) => {
                   dropdownProps?.onOpenChange?.(open, openInfo)
                   if (isOpenControlled) return
-                  if (!open && holdOpenRef.current) return
+                  if (!open && confirmingKeyRef.current !== undefined) return
                   setMoreOpen(open)
                 }}
               >

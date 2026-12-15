@@ -37,6 +37,14 @@ class TestResizeObserver implements ResizeObserver {
     TestResizeObserver.instances.forEach((observer) => observer.callback([], observer))
   }
 
+  static async resizeTarget(target: Element) {
+    await act(async () => {
+      TestResizeObserver.instances.forEach((observer) => {
+        if (observer.targets.has(target)) observer.callback([], observer)
+      })
+    })
+  }
+
   static async resize() {
     await act(async () => TestResizeObserver.notify())
   }
@@ -218,11 +226,12 @@ describe('ProTableActions', () => {
           }))}
         />,
       )
-      expect(screen.getAllByTestId('ordinary-icon')).toHaveLength(2)
-      expect(screen.queryAllByTestId('shared-loading-icon')).toHaveLength(0)
+      const visibleIcons = (id: string) => screen.queryAllByTestId(id).filter((node) => !node.closest('[aria-hidden="true"]'))
+      expect(visibleIcons('ordinary-icon')).toHaveLength(2)
+      expect(visibleIcons('shared-loading-icon')).toHaveLength(0)
       await act(async () => vi.advanceTimersByTime(300))
-      expect(screen.queryAllByTestId('ordinary-icon')).toHaveLength(0)
-      expect(screen.getAllByTestId('shared-loading-icon')).toHaveLength(2)
+      expect(visibleIcons('ordinary-icon')).toHaveLength(0)
+      expect(visibleIcons('shared-loading-icon')).toHaveLength(2)
       expect(screen.getByRole('button', { name: /保存/ }).classList.contains('ant-btn-loading')).toBe(true)
       expect(screen.getByRole('menuitem', { name: /导出/ }).getAttribute('aria-disabled')).toBe('true')
     } finally {
@@ -540,7 +549,7 @@ describe('ProTableActions', () => {
     expect(readWidth).toHaveBeenCalledTimes(1)
   })
 
-  it('cleans up queued measurements when constraints are disabled and restores observation', async () => {
+  it('cleans up queued measurements when constraints change and preserves natural-width observation', async () => {
     const { container, rerender, unmount } = renderActions(
       <ProTableActions width={320} maxVisibleCount={1} actions={actions} />,
     )
@@ -552,8 +561,8 @@ describe('ProTableActions', () => {
       TestResizeObserver.notify()
       flushSync(() => rerender(<ProTableActions maxVisibleCount={1} actions={actions} />))
     })
-    expect(readWidth).not.toHaveBeenCalled()
-    expect(TestResizeObserver.actionInstances.size).toBe(0)
+    expect(readWidth).toHaveBeenCalledTimes(1)
+    expect(TestResizeObserver.actionInstances.size).toBe(1)
 
     rerender(<ProTableActions width={320} maxVisibleCount={1} actions={actions} />)
     await act(async () => {})
@@ -694,9 +703,9 @@ describe('ProTableActions', () => {
     { fontSize: 16, layout: undefined },
     { fontSize: 14, layout: { maxRows: 3, maxColumns: 2 } },
     { fontSize: 16, layout: { maxRows: 3, maxColumns: 2 } },
-  ])('collapses below 3em of label space and recovers for %j', async ({ fontSize, layout }) => {
-    const minimum = fontSize * 3
-    // 网格两列各保留 3em；数量模式给更多预留 20px 及 4px 间距。
+  ])('collapses below the shared 4em column minimum and recovers for %j', async ({ fontSize, layout }) => {
+    const minimum = fontSize * 4
+    // 网格两列各保留 4em；数量模式给更多预留 20px 及 4px 间距。
     const threshold = layout ? minimum * 2 + 8 : minimum + 20 + 4
     let available = threshold
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => available)
@@ -724,6 +733,128 @@ describe('ProTableActions', () => {
     expect(exposed()).toBe(layout ? 6 : 1)
   })
 
+  it.each([
+    { fontSize: 14, layout: undefined },
+    { fontSize: 16, layout: undefined },
+    { fontSize: 14, layout: { maxRows: 1, maxColumns: 2 } },
+    { fontSize: 16, layout: { maxRows: 1, maxColumns: 2 } },
+  ])('keeps both minimum-width columns when loading appears and disappears for %j', async ({ fontSize, layout }) => {
+    const available = fontSize * 8 + (layout ? 8 : 4)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => available)
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(100)
+    const fixture = (loading?: boolean) => (
+      <ProTableActions
+        width="100%"
+        maxVisibleCount={2}
+        layout={layout}
+        actions={['保存较长文案', '查看较长文案'].map((label, key) => ({ key, label, loading, style: { fontSize, borderWidth: 0, columnGap: 8 } }))}
+      />
+    )
+    const { container, rerender } = renderActions(fixture())
+    const slots = () => Array.from(container.querySelectorAll<HTMLElement>('[data-action-slot]:not([aria-hidden])'))
+    const initialWidths = slots().map((slot) => slot.style.width)
+    const initialColumns = (container.querySelector('.ant-pro-table-actions')!.firstElementChild as HTMLElement).style.gridTemplateColumns
+    expect(slots()).toHaveLength(2)
+    for (const loading of [true, false, true, false]) {
+      rerender(fixture(loading))
+      await TestResizeObserver.resize()
+      expect(slots()).toHaveLength(2)
+      expect(slots().map((slot) => slot.style.width)).toEqual(initialWidths)
+      expect((container.querySelector('.ant-pro-table-actions')!.firstElementChild as HTMLElement).style.gridTemplateColumns).toBe(initialColumns)
+      expect(screen.queryByRole('button', { name: '更多操作' })).toBeNull()
+      for (const slot of slots()) {
+        const button = slot.querySelector('button')!
+        expect(button.classList.contains('ant-btn-loading')).toBe(loading)
+        expect(getComputedStyle(button.querySelector<HTMLElement>('.ant-btn-icon')!).flexShrink).toBe('0')
+        expect(slot.querySelector<HTMLElement>('[data-action-label]')!.style.marginInlineStart).toBe(loading ? '' : `${-fontSize - 8}px`)
+      }
+    }
+  })
+
+  it.each([undefined, { maxRows: 1, maxColumns: 2 }])('keeps unconstrained natural widths stable across loading in %j', async (layout) => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(100)
+    const fixture = (loading: boolean) => (
+      <ProTableActions maxVisibleCount={2} layout={layout} actions={actions.map((item) => ({ ...item, loading }))} />
+    )
+    const { container, rerender } = renderActions(fixture(false))
+    const widths = () => layout
+      ? (container.querySelector('.ant-pro-table-actions')!.firstElementChild as HTMLElement).style.gridTemplateColumns.split(' ')
+      : Array.from(container.querySelectorAll<HTMLElement>('[data-action-slot]')).map((slot) => slot.style.width)
+    const initial = widths()
+    expect(initial).toEqual(['100px', '100px'])
+    rerender(fixture(true))
+    await TestResizeObserver.resize()
+    expect(widths()).toEqual(initial)
+    rerender(fixture(false))
+    await TestResizeObserver.resize()
+    expect(widths()).toEqual(initial)
+  })
+
+  it('budgets a large custom loading icon before a delayed action starts loading', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(100)
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return new DOMRect(0, 0, this.hasAttribute('data-action-icon') ? 60 : 0, 14)
+      })
+      const { container } = renderActions(
+        <ProTableActions
+          width={200}
+          layout={{ maxRows: 1, maxColumns: 2 }}
+          actions={actions.map((item) => ({ ...item, style: { borderWidth: 0 }, loading: { delay: 100, icon: <span style={{ width: 60 }}>等待</span> } }))}
+        />,
+      )
+      const exposed = () => container.querySelectorAll('[data-action-slot]:not([aria-hidden])')
+      expect(exposed()).toHaveLength(2)
+      expect(container.querySelector('.ant-btn-loading')).toBeNull()
+      await act(async () => vi.advanceTimersByTime(100))
+      expect(exposed()).toHaveLength(2)
+      expect(container.querySelectorAll('.ant-btn-loading')).toHaveLength(2)
+      expect((container.querySelector('.ant-pro-table-actions')!.firstElementChild as HTMLElement).style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))')
+    } finally {
+      cleanup()
+      vi.useRealTimers()
+    }
+  })
+
+  it('refreshes hidden image dimensions through its load event before loading starts', async () => {
+    let iconWidth = 14
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(208)
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(140)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, this.hasAttribute('data-action-icon') ? iconWidth : 0, 14)
+    })
+    const fixture = (loading: boolean) => (
+      <ConfigProvider button={{ loadingIcon: <img src="loading.svg" alt="" /> }}>
+        <ProTableActions width={208} layout={{ maxRows: 1, maxColumns: 2 }} actions={actions.map((item) => ({ ...item, loading, style: { columnGap: 8 } }))} />
+      </ConfigProvider>
+    )
+    const { container, rerender } = renderActions(fixture(false))
+    const labels = () => Array.from(container.querySelectorAll<HTMLElement>('[data-action-label]'))
+    expect(labels().map((label) => label.style.marginInlineStart)).toEqual(['-22px', '-22px'])
+    iconWidth = 60
+    fireEvent.load(container.querySelector('img')!)
+    await act(async () => {})
+    expect(labels().map((label) => label.style.marginInlineStart)).toEqual(['-68px', '-68px'])
+    rerender(fixture(true))
+    expect(container.querySelectorAll('[data-action-slot]:not([aria-hidden])')).toHaveLength(2)
+  })
+
+  it('remeasures a CSS font change when only the intrinsic text probe resizes', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-action-label') ? Number.parseFloat(getComputedStyle(this).fontSize) * 6 : 0
+    })
+    const { container } = renderActions(<ProTableActions maxVisibleCount={2} actions={actions.map((item) => ({ ...item, style: { fontSize: 14, borderWidth: 0 } }))} />)
+    const slots = () => Array.from(container.querySelectorAll<HTMLElement>('[data-action-slot]'))
+    expect(slots().map((slot) => slot.style.width)).toEqual(['84px', '84px'])
+    container.querySelectorAll<HTMLElement>('[data-action-label]').forEach((label) => {
+      label.style.fontSize = '20px'
+    })
+    await TestResizeObserver.resizeTarget(container.querySelector('[data-action-font-probe]')!)
+    expect(slots().map((slot) => slot.style.width)).toEqual(['120px', '120px'])
+  })
+
   it('prioritizes layout over maxVisibleCount and filters hidden actions before counting', () => {
     const { container } = renderActions(
       <ProTableActions
@@ -735,11 +866,11 @@ describe('ProTableActions', () => {
     expect(screen.getByRole('button', { name: '查看' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull()
     expect(screen.getByRole('button', { name: '更多操作' })).toBeTruthy()
-    expect(container.querySelector('.ant-pro-table-actions')?.firstElementChild?.getAttribute('style')).toContain('repeat(1, max-content)')
+    expect((container.querySelector('.ant-pro-table-actions')!.firstElementChild as HTMLElement).style.gridTemplateColumns).toBe('56px')
   })
 
   it.each([undefined, { maxRows: 2, maxColumns: 3 }])('shrinks, collapses and recovers the ordered prefix for %j', async (layout) => {
-    let available = 400
+    let available = 480
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => available)
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.textContent === '更多入口' ? 36 : 100
@@ -756,11 +887,11 @@ describe('ProTableActions', () => {
     )
     const exposed = () => screen.getAllByRole('button').filter((button) => button.textContent !== '更多入口')
     expect(exposed()).toHaveLength(5)
-    available = 160
+    available = 180
     await TestResizeObserver.resize()
     expect(exposed()).toHaveLength(layout ? 3 : 1)
     expect(exposed()[0].textContent).toBe('操作0')
-    available = 100
+    available = 120
     await TestResizeObserver.resize()
     expect(exposed()).toHaveLength(1)
     available = 30
@@ -770,7 +901,7 @@ describe('ProTableActions', () => {
     expect((more.parentElement as HTMLElement).style.width).toBe('30px')
     expect(more.style.maxWidth).toBe('100%')
     expect(more.style.overflow).toBe('hidden')
-    available = 400
+    available = 480
     await TestResizeObserver.resize()
     expect(exposed()).toHaveLength(5)
     if (layout) expect((container.querySelector('.ant-pro-table-actions')!.firstElementChild as HTMLElement).style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))')
@@ -812,8 +943,8 @@ describe('ProTableActions', () => {
     )
     const slots = container.querySelectorAll<HTMLElement>('[data-action-slot]')
     const view = screen.getByRole('button', { name: '查看' })
-    expect(view.style.width).toBe('fit-content')
-    expect(view.style.maxWidth).toBe('100%')
+    expect(view.style.width).toBe('')
+    expect(getComputedStyle(view).maxWidth).toBe('100%')
     fireEvent.click(slots[0])
     expect(onClick).not.toHaveBeenCalled()
     fireEvent.click(view)
@@ -825,7 +956,7 @@ describe('ProTableActions', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1)
     const longButton = screen.getByRole('button', { name: longLabel })
     expect(longButton.title).toBe(longLabel)
-    expect((longButton.firstElementChild as HTMLElement).style.textOverflow).toBe('ellipsis')
+    expect(getComputedStyle(longButton.querySelector<HTMLElement>('[data-action-label]')!).textOverflow).toBe('ellipsis')
   })
 
   it('preserves an explicitly expanded button in grid mode', () => {
@@ -840,7 +971,7 @@ describe('ProTableActions', () => {
       />,
     )
     expect(screen.getByRole('button', { name: '指定宽度' }).style.width).toBe('80px')
-    expect(screen.getByRole('button', { name: '整列按钮' }).style.width).toBe('100%')
+    expect(getComputedStyle(screen.getByRole('button', { name: '整列按钮' })).width).toBe('100%')
   })
 
   it.each([undefined, 0])('uses text and an arrow with maxVisibleCount %s', (maxVisibleCount) => {
@@ -877,15 +1008,15 @@ describe('ProTableActions', () => {
     expect(container.querySelector('.ant-pro-table-actions-more')?.classList.contains('ant-btn-icon-end')).toBe(false)
     rerender(<ProTableActions actions={actions} maxVisibleCount={1} moreText="其他操作" moreButtonProps={{ icon: null }} />)
     expect(screen.getByRole('button', { name: '其他操作' })).toBeTruthy()
-    expect(container.querySelector('.ant-btn-icon')).toBeNull()
+    expect(screen.getByRole('button', { name: '其他操作' }).querySelector('.ant-btn-icon')).toBeNull()
   })
 
   it.each([
-    ['border-box', 144],
-    ['content-box', 120],
+    ['border-box', 160],
+    ['content-box', 136],
   ] as const)('subtracts actual root padding with %s sizing', (boxSizing, width) => {
-    // clientWidth 不含边框，但包含 padding；两种盒模型下内容区均为 120px。
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 140)
+    // clientWidth 不含边框，但包含 padding；两种盒模型下内容区均为 136px。
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 156)
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.classList.contains('ant-btn-icon') ? 16 : 100
     })
@@ -900,7 +1031,7 @@ describe('ProTableActions', () => {
       />,
     )
     const widths = Array.from(container.querySelectorAll<HTMLElement>('[data-action-slot]')).map((slot) => slot.style.width)
-    expect(widths).toEqual(['48px', '48px']) // 120 - 16 更多入口 - 8 间距 = 96。
+    expect(widths).toEqual(['56px', '56px']) // 136 - 16 更多入口 - 8 间距 = 112。
   })
 
   it('uses the content box for grid collapse and recovers after padding is removed', () => {
@@ -930,6 +1061,45 @@ describe('ProTableActions', () => {
       />,
     )
     expect(screen.getAllByRole('button')).toHaveLength(2)
+  })
+
+  it.each(['confirm', 'click'] as const)('defers native link navigation until async %s confirmation succeeds', async (callback) => {
+    let resolve!: () => void
+    const pending = new Promise<void>((done) => {
+      resolve = done
+    })
+    const onConfirm = vi.fn(() => pending)
+    const onClick = vi.fn(() => pending)
+    const navigate = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    renderActions(
+      <ProTableActions
+        maxVisibleCount={1}
+        actions={[{
+          key: 'link',
+          label: '查看',
+          href: '/details',
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          onClick,
+          popconfirm: { title: '确定打开吗？', ...(callback === 'confirm' ? { onConfirm } : {}) },
+        }]}
+      />,
+    )
+    const link = screen.getByRole('link', { name: '查看' })
+    expect(fireEvent.click(link)).toBe(false)
+    fireEvent.click(await screen.findByRole('button', { name: /Cancel|取\s*消/ }))
+    expect(navigate).not.toHaveBeenCalled()
+    expect(onClick).not.toHaveBeenCalled()
+    fireEvent.click(link)
+    fireEvent.click(await screen.findByRole('button', { name: /OK|确\s*定/ }))
+    expect(navigate).not.toHaveBeenCalled()
+    expect(callback === 'confirm' ? onConfirm : onClick).toHaveBeenCalledTimes(1)
+    await act(async () => resolve())
+    expect(navigate).toHaveBeenCalledTimes(1)
+    const destination = navigate.mock.instances[0]
+    expect(destination.getAttribute('href')).toBe('/details')
+    expect(destination.target).toBe('_blank')
+    expect(destination.rel).toBe('noopener noreferrer')
   })
 
   it.each([
@@ -1029,8 +1199,8 @@ describe('ProTableActions', () => {
   })
 
   it('redistributes released width, responds to resizing and collapses only at extreme widths', async () => {
-    let available = 148 // 120 content + 16 more + 3 gaps of 4
-    const natural: Record<string, number> = { A: 100, B: 30, C: 30 }
+    let available = 268 // 240 content + 16 more + 3 gaps of 4
+    const natural: Record<string, number> = { A: 200, B: 60, C: 60 }
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.classList.contains('ant-pro-table-actions') ? available : 0
     })
@@ -1040,15 +1210,15 @@ describe('ProTableActions', () => {
     const items = ['A', 'B', 'C', 'D'].map((label) => ({ key: label, label, style: { borderWidth: 0 } }))
     const { container } = renderActions(<ProTableActions width="100%" actions={items} maxVisibleCount={3} moreText={null} moreButtonProps={{ style: { borderWidth: 0 } }} />)
     const slots = () => Array.from(container.querySelectorAll<HTMLElement>('[data-action-slot]'))
-    expect(slots().map((slot) => slot.style.width)).toEqual(['60px', '30px', '30px'])
+    expect(slots().map((slot) => slot.style.width)).toEqual(['120px', '60px', '60px'])
     expect(screen.getByRole('button', { name: 'A' }).title).toBe('A')
-    available = 300
+    available = 480
     await TestResizeObserver.resize()
-    expect(slots().map((slot) => slot.style.width)).toEqual(['100px', '30px', '30px'])
+    expect(slots().map((slot) => slot.style.width)).toEqual(['200px', '60px', '60px'])
     available = 20
     await TestResizeObserver.resize()
     expect(screen.getAllByRole('button')).toHaveLength(1)
-    available = 148
+    available = 268
     await TestResizeObserver.resize()
     expect(screen.getAllByRole('button')).toHaveLength(4)
   })
@@ -1072,10 +1242,10 @@ describe('ProTableActions', () => {
   })
 
   it.each(['text', 'element'])('remeasures a custom label after its own %s update without a container resize', async (kind) => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 124)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 164)
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
       if (this.classList.contains('ant-btn-icon')) return 16
-      return this.textContent === 'A' ? 30 : 100
+      return this.textContent === 'A' ? 60 : 120
     })
     function Label() {
       const [long, setLong] = React.useState(false)
@@ -1084,7 +1254,7 @@ describe('ProTableActions', () => {
     }
     const { container } = renderActions(
       <ProTableActions
-        width={124}
+        width={164}
         maxVisibleCount={2}
         moreText={null}
         moreButtonProps={{ style: { borderWidth: 0 } }}
@@ -1096,21 +1266,21 @@ describe('ProTableActions', () => {
       />,
     )
     const widths = () => Array.from(container.querySelectorAll<HTMLElement>('[data-action-slot]')).map((slot) => slot.style.width)
-    expect(widths()).toEqual(['30px', '70px'])
+    expect(widths()).toEqual(['60px', '80px'])
     fireEvent.click(screen.getByText('A'))
-    await waitFor(() => expect(widths()).toEqual(['50px', '50px']))
+    await waitFor(() => expect(widths()).toEqual(['70px', '70px']))
     fireEvent.click(screen.getByText('AAAAAA'))
-    await waitFor(() => expect(widths()).toEqual(['30px', '70px']))
+    await waitFor(() => expect(widths()).toEqual(['60px', '80px']))
   })
 
   it('does not reserve hidden more width when all actions fit a narrow container', () => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 15)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 116)
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.classList.contains('ant-btn-icon') ? 24 : 5
     })
     renderActions(
       <ProTableActions
-        width={15}
+        width={116}
         maxVisibleCount={2}
         actions={[
           { key: 'a', label: 'A', style: { borderWidth: 0 } },
@@ -1270,8 +1440,8 @@ describe('ProTableActions', () => {
 
     for (const name of ['查看', '更多操作']) {
       const button = screen.getByRole('button', { name })
-      expect(button.style.paddingInline).toBe('0px')
-      expect(button.style.marginInline).toBe('0px')
+      expect(Number.parseFloat(getComputedStyle(button).paddingInline)).toBe(0)
+      expect(Number.parseFloat(getComputedStyle(button).marginInline)).toBe(0)
     }
   })
 
@@ -1312,7 +1482,7 @@ describe('ProTableActions', () => {
     expect(screen.getByRole('button', { name: '查看' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '编辑' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: '更多操作' })).toBeNull()
-    expect(space?.firstElementChild?.getAttribute('style')).toContain('grid-template-columns: repeat(1, max-content)')
+    expect((space!.firstElementChild as HTMLElement).style.gridTemplateColumns).toBe('56px')
   })
 
   it('hides an action and the more trigger when show returns false', () => {

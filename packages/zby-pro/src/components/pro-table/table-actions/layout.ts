@@ -25,6 +25,16 @@ export interface ActionSize {
   minimum: number
 }
 
+/** 自然网格按列合并宽度预算，槽位与按钮内容各自保持独立。 */
+export function naturalGridWidths(sizes: ActionSize[], columns: number, more?: number): number[] {
+  const widths = Array.from<number>({ length: columns }).fill(0)
+  sizes.forEach((size, index) => {
+    widths[index % columns] = Math.max(widths[index % columns], size.natural)
+  })
+  if (more !== undefined) widths[sizes.length % columns] = Math.max(widths[sizes.length % columns], more)
+  return widths
+}
+
 interface ActionLayoutInput {
   actionCount: number
   limit: number

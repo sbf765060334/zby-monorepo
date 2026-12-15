@@ -871,6 +871,55 @@ function genProTableStyle(token: ProTableToken): CSSObject {
   }
 }
 
+function genProTableActionsStyle(componentCls: string): CSSObject {
+  return {
+    [`${componentCls}-actions`]: {
+      '[data-action-control]': {
+        boxSizing: 'border-box',
+        paddingInline: 0,
+        marginInline: 0,
+        maxWidth: '100%',
+        minWidth: 0,
+      },
+      [`${componentCls}-actions-icon`]: { flexShrink: 0 },
+      '[data-action-label]': {
+        minWidth: 0,
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+      },
+      // 观察固有文字尺寸，不重复渲染业务 ReactNode，也不扩大点击或滚动区域。
+      '[data-action-measure-wrap]': {
+        position: 'fixed',
+        insetInlineStart: 0,
+        insetBlockStart: 0,
+        width: 0,
+        height: 0,
+        overflow: 'hidden',
+        visibility: 'hidden',
+        pointerEvents: 'none',
+      },
+      '[data-action-font-probe]': {
+        display: 'block',
+        width: 'max-content',
+        height: '1em',
+        whiteSpace: 'pre',
+        '&::before': { content: 'attr(data-text)' },
+      },
+    },
+  }
+}
+
+/** 单独使用操作栏时只注册其自身规则，样式来源仍统一在 ProTable 入口。 */
+export function useProTableActionsStyle(prefixCls: string) {
+  const { theme, token, hashId } = antdTheme.useToken()
+  useStyleRegister(
+    { theme, token, hashId, path: ['zby-pro', 'pro-table-actions', prefixCls] },
+    () => genProTableActionsStyle(`.${prefixCls}`),
+  )
+  return { token, hashId }
+}
+
 export default function useStyle(prefixCls: string) {
   const { theme, token, hashId, cssVar } = antdTheme.useToken()
   const { getPrefixCls, iconPrefixCls, theme: themeConfig } = React.useContext(
