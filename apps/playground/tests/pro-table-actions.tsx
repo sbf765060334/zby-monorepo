@@ -33,6 +33,8 @@ type Options = {
   confirm: boolean
   hideFirst: boolean
   visibleCount: number
+  actionCount: number
+  maxRows: number
 }
 
 declare global {
@@ -66,6 +68,8 @@ const defaults: Options = {
   confirm: false,
   hideFirst: false,
   visibleCount: 2,
+  actionCount: 2,
+  maxRows: 1,
 }
 let options = defaults
 let version = 0
@@ -112,11 +116,11 @@ window.tableActionsHarness = {
               key={version}
               width={options.width}
               maxVisibleCount={options.visibleCount}
-              layout={options.grid ? { maxRows: 1, maxColumns: 2 } : undefined}
-              actions={['保存较长文案', '查看较长文案'].map((label, key) => ({
+              layout={options.grid ? { maxRows: options.maxRows, maxColumns: 2 } : undefined}
+              actions={Array.from({ length: options.actionCount }, (_, key) => ['保存较长文案', '查看较长文案'][key % 2]).map((label, key) => ({
                 key,
                 show: !options.hideFirst || key !== 0,
-                label: options.customLabel ? <SelfSizingLabel /> : options.short ? ['看', '编'][key] : options.longLabel ? label.repeat(100) : options.dynamicIcon ? `${label}额外文案` : label,
+                label: options.customLabel ? <SelfSizingLabel /> : options.short ? ['看', '编'][key % 2] : options.longLabel ? label.repeat(100) : options.dynamicIcon ? `${label}额外文案` : label,
                 loading: options.loading,
                 block: options.block,
                 href: options.anchor ? '#target' : undefined,

@@ -874,6 +874,8 @@ function genProTableStyle(token: ProTableToken): CSSObject {
 function genProTableActionsStyle(componentCls: string): CSSObject {
   return {
     [`${componentCls}-actions`]: {
+      // 槽位内按顶部对齐，避免常驻图标改变按钮基线后与更多入口产生高低差。
+      [`[data-action-control], ${componentCls}-actions-more`]: { verticalAlign: 'top' },
       '[data-action-control]': {
         boxSizing: 'border-box',
         paddingInline: 0,

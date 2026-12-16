@@ -37,6 +37,7 @@ async function main() {
         const style = getComputedStyle(control)
         return {
           x: slot.getBoundingClientRect().x,
+          y: box.y,
           slotWidth: slot.getBoundingClientRect().width,
           controlWidth: box.width,
           labelWidth: text.width,
@@ -58,6 +59,7 @@ async function main() {
     assert.equal(after.columns, before.columns, `${label}: columns`)
     after.items.forEach((item, index) => {
       near(item.x, before.items[index].x, `${label}: item ${index} position`)
+      near(item.y, before.items[index].y, `${label}: item ${index} vertical position`)
       near(item.slotWidth, before.items[index].slotWidth, `${label}: item ${index} width`)
     })
   }
@@ -74,6 +76,22 @@ async function main() {
     await page.goto(`${process.env.TABLE_ACTIONS_REGRESSION_ORIGIN || 'http://127.0.0.1:5187'}/tests/pro-table-actions.html`)
     await page.waitForFunction(() => !!window.tableActionsHarness && !!document.querySelector('[data-action-slot]'))
     await settle()
+
+    for (const grid of [false, true]) {
+      for (const anchor of [false, true]) {
+        await check(`more aligns with adjacent controls grid=${grid} anchor=${anchor}`, async () => {
+          await update({ grid, anchor, width: 240, visibleCount: 1, actionCount: grid ? 5 : 2, maxRows: 2 }, true)
+          const before = await measure()
+          for (const loading of [false, true, false]) {
+            await update({ loading })
+            const current = await measure()
+            stable(before, current, 'aligned loading transition')
+            const more = await page.locator('[data-more-slot]:not([aria-hidden]) button').boundingBox()
+            near(current.items.at(-1).y, more.y, 'last-row action and more tops')
+          }
+        })
+      }
+    }
 
     await check('links navigate only after successful confirmation', async () => {
       await update({ anchor: true, confirm: true }, true)
