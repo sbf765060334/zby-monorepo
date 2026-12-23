@@ -1,3 +1,4 @@
+import { getLocalStorageItem, setLocalStorageItem } from '@zby/toolkit'
 import { useCallback, useMemo, useState } from 'react'
 
 import type { ProLocale } from './LocaleSwitch'
@@ -43,26 +44,14 @@ function readPreference(
   fallback: string,
   allowed: readonly string[] | undefined,
 ): string {
-  if (typeof window === 'undefined')
-    return fallback
-
-  try {
-    const storedValue = window.localStorage.getItem(storageKey)
-    return storedValue && isAllowedLocale(storedValue, allowed) ? storedValue : fallback
-  } catch {
-    return fallback
-  }
+  // 语言偏好继续按裸字符串读取，例如 zh-CN；toolkit 只负责安全取出原文。
+  const storedValue = getLocalStorageItem(storageKey)
+  return storedValue && isAllowedLocale(storedValue, allowed) ? storedValue : fallback
 }
 
 function persistPreference(storageKey: string, value: string) {
-  if (typeof window === 'undefined')
-    return
-
-  try {
-    window.localStorage.setItem(storageKey, value)
-  } catch {
-    // localStorage 不可用时仍保留内存状态，不能让持久化失败打断语言切换。
-  }
+  // 写入失败时仍保留内存中的语言，不能让持久化失败打断语言切换。
+  setLocalStorageItem(storageKey, value)
 }
 
 function isAllowedLocale(value: string, allowed: readonly string[] | undefined) {

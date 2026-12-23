@@ -7,7 +7,7 @@ description: 发布本仓库的 @zby 包：依据公开 API 兼容性选择 SemV
 
 只处理本仓库的 `@zby/*` 包发布。`playground` 不参与发布。不要把 `_authToken` 写进仓库或文档。
 
-可发布的包：`@zby/ui`、`@zby/pro`、`@zby/request`、`@zby/intl`、`@zby/hooks`、`@zby/router-core`。
+可发布的包：`@zby/ui`、`@zby/pro`、`@zby/request`、`@zby/intl`、`@zby/hooks`、`@zby/router-core`、`@zby/toolkit`。
 
 按顺序做完四步。不要跳过升版本。跳过时 `pnpm release` 会再次发布已经存在的版本，制品库会跳过。
 

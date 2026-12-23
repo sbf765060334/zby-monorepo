@@ -124,9 +124,9 @@ importers:
 
   packages/router-core:
     dependencies:
-      idb-keyval:
-        specifier: 6.3.0
-        version: 6.3.0
+      '@zby/toolkit':
+        specifier: workspace:*
+        version: link:../toolkit
       react:
         specifier: '>=18.0.0'
         version: 18.3.1
@@ -136,6 +136,12 @@ importers:
       zustand:
         specifier: 5.0.12
         version: 5.0.12(@types/react@18.3.31)(react@18.3.1)
+
+  packages/toolkit:
+    dependencies:
+      idb-keyval:
+        specifier: 6.3.0
+        version: 6.3.0
 
   packages/zby-intl:
     dependencies:
@@ -181,6 +187,9 @@ importers:
       '@zby/router-core':
         specifier: workspace:*
         version: link:../router-core
+      '@zby/toolkit':
+        specifier: workspace:*
+        version: link:../toolkit
       '@zby/ui':
         specifier: workspace:*
         version: link:../zby-ui
@@ -196,9 +205,6 @@ importers:
       dayjs:
         specifier: 1.11.21
         version: 1.11.21
-      idb-keyval:
-        specifier: 6.3.0
-        version: 6.3.0
       nprogress:
         specifier: 0.2.0
         version: 0.2.0

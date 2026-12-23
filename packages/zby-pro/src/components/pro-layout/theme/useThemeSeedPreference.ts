@@ -1,3 +1,4 @@
+import { getLocalStorageItem, setLocalStorageItem } from '@zby/toolkit'
 import { theme as antdTheme } from 'antd'
 import { useCallback, useMemo, useState } from 'react'
 
@@ -119,13 +120,12 @@ function readPreference(
   storageKey: string,
   fallback: ProThemeSeedPreference,
 ) {
-  if (typeof window === 'undefined')
+  // 主题种子继续按原 JSON 结构读取，包含嵌套 config；toolkit 不改这份数据形状。
+  const storedValue = getLocalStorageItem(storageKey)
+  if (!storedValue)
     return { value: fallback, config: deriveThemeSeedConfig(fallback) }
 
   try {
-    const storedValue = window.localStorage.getItem(storageKey)
-    if (!storedValue)
-      return { value: fallback, config: deriveThemeSeedConfig(fallback) }
     const parsed = JSON.parse(storedValue) as unknown
     const value = normalizeThemeSeed(parsed, fallback)
     return { value, config: readStoredThemeSeedConfig(parsed, value) }
@@ -139,16 +139,14 @@ function persistPreference(
   value: ProThemeSeedPreference,
   config: ThemeSeedConfig,
 ) {
-  if (typeof window === 'undefined')
-    return
-
   try {
-    window.localStorage.setItem(storageKey, JSON.stringify({
+    // 写入失败时仍保留内存中的种子，不能让持久化失败打断确定操作。
+    setLocalStorageItem(storageKey, JSON.stringify({
       ...value,
       [THEME_SEED_CONFIG_FIELD]: config,
     }))
   } catch {
-    // localStorage 不可用时仍保留内存状态，不能让持久化失败打断确定操作。
+    // stringify 失败同样只影响落盘，界面继续使用当前内存中的种子。
   }
 }
 

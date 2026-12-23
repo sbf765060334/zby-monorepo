@@ -27,6 +27,7 @@ export default defineConfig({
       '@zby/intl',
       '@zby/router-core',
       '@zby/router-core/react',
+      '@zby/toolkit',
       '@zby/ui',
       '@ant-design/icons',
       '@dnd-kit/core',

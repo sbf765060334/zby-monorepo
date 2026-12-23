@@ -21,6 +21,6 @@ export default defineConfig({
   clean: true,
   deps: {
     // React/React Router 是 peerDependencies，应由宿主应用保持单例。
-    neverBundle: ['react', 'react-router-dom'],
+    neverBundle: ['react', 'react-router-dom', '@zby/toolkit'],
   },
 })

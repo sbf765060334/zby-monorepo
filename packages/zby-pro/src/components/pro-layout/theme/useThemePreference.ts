@@ -1,3 +1,4 @@
+import { getLocalStorageItem, setLocalStorageItem } from '@zby/toolkit'
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 
 import type {
@@ -89,14 +90,12 @@ function readPreference(
   storageKey: string,
   fallback: ProThemePreference,
 ): ProThemePreference {
-  if (typeof window === 'undefined')
+  // toolkit 只取出原文；JSON 解析和旧版裸字符串兼容仍由主题模块自己处理。
+  const storedValue = getLocalStorageItem(storageKey)
+  if (!storedValue)
     return fallback
 
   try {
-    const storedValue = window.localStorage.getItem(storageKey)
-    if (!storedValue)
-      return fallback
-
     // 兼容旧版只存储 auto/light/dark 字符串的 ProLayout 数据。
     if (isThemeMode(storedValue))
       return { ...fallback, mode: storedValue }
@@ -112,13 +111,11 @@ function readPreference(
 }
 
 function persistPreference(storageKey: string, value: ProThemePreference) {
-  if (typeof window === 'undefined')
-    return
-
   try {
-    window.localStorage.setItem(storageKey, JSON.stringify(value))
+    // 继续写入 { mode, density } JSON，不改现有用户磁盘上的主题记录。
+    setLocalStorageItem(storageKey, JSON.stringify(value))
   } catch {
-    // localStorage 不可用时仍保留内存状态，不能让持久化失败打断主题切换。
+    // stringify 或存储失败时仍保留内存状态，不能打断主题切换。
   }
 }
 

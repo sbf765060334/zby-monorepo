@@ -1,6 +1,7 @@
 import { CloseCircleFilled, CloseOutlined, SearchOutlined } from '@ant-design/icons'
 import { useIntl } from '@zby/intl'
 import { useRouterCore } from '@zby/router-core/react'
+import { getLocalStorageItem, setLocalStorageItem } from '@zby/toolkit'
 import { ConfigProvider, Empty, Modal } from 'antd'
 import { clsx } from 'clsx'
 import { Command } from 'cmdk'
@@ -520,12 +521,10 @@ function normalizeSearchText(value: string) {
 
 /** 从 localStorage 恢复并清洗最近路径。 */
 function readRecentRoutePaths(): string[] {
-  if (typeof window === 'undefined')
-    return []
-
   try {
+    // 搜索历史继续存 JSON 字符串数组；缺失记录时按空列表处理。
     const value = JSON.parse(
-      window.localStorage.getItem(RECENT_ROUTE_STORAGE_KEY) || '[]',
+      getLocalStorageItem(RECENT_ROUTE_STORAGE_KEY) || '[]',
     )
     if (!Array.isArray(value))
       return []
@@ -540,13 +539,11 @@ function readRecentRoutePaths(): string[] {
 
 /** 持久化完整的最近路径快照；失败时降级为当前会话内存状态。 */
 function saveRecentRoutePaths(paths: readonly string[]) {
-  if (typeof window === 'undefined')
-    return
-
   try {
-    window.localStorage.setItem(RECENT_ROUTE_STORAGE_KEY, JSON.stringify(paths))
+    // 写入失败时仍允许本次搜索和导航正常完成。
+    setLocalStorageItem(RECENT_ROUTE_STORAGE_KEY, JSON.stringify(paths))
   } catch {
-    // localStorage 不可用时仍允许本次搜索和导航正常完成。
+    // stringify 失败时保留当前会话里的最近路径即可。
   }
 }
 

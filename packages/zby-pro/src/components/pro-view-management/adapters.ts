@@ -1,10 +1,11 @@
 /**
  * 文件职责：把自定义视图状态落到本地 IndexedDB。
  *
- * Adapter 对外只有 load 和 update(latest => next)。开库方式和 Core 一样走
- * idb-keyval，不维护 IndexedDB 库版本。同一个 instanceId 的读写会排队。
+ * Adapter 对外只有 load 和 update(latest => next)。开库、排队和 SSR 降级交给
+ * @zby/toolkit；本文件只保留视图库名、字段清洗和 Adapter 契约。同一个
+ * instanceId 的读写仍会排队。
  */
-import { createStore, get, update } from 'idb-keyval'
+import { createIndexedDBStore } from '@zby/toolkit'
 
 import type {
   ProViewManagementAdapter,
@@ -16,16 +17,11 @@ import { normalizeCustomViews } from './utils'
 const DB_NAME = 'zby-pro-view-management'
 const STATE_STORE = 'view-state'
 
-type StorageWriteAction = () => Promise<void>
-type StorageWriteQueue = (
-  instanceId: string,
-  action: StorageWriteAction,
-) => Promise<void>
-
-/** 默认 IndexedDB Adapter 的跨实例队列；相同 instanceId 严格串行。 */
-const enqueueIndexedDBWrite = createStorageWriteQueue()
-/** idb-keyval Store 延迟创建，保证 SSR 与无 IndexedDB 环境可以安全导入模块。 */
-let indexedDBStore: ReturnType<typeof createStore> | undefined
+/** 模块级复用同一个 store，保证不同 Adapter 实例仍按 instanceId 串行读写。 */
+const viewStateStore = createIndexedDBStore({
+  dbName: DB_NAME,
+  storeName: STATE_STORE,
+})
 
 /**
  * 将外部或部分持久化数据转换成组件可以安全消费的完整结构。
@@ -52,59 +48,18 @@ export function createIndexedDBProViewManagementAdapter<
 >(): ProViewManagementAdapter<TSnapshot> {
   return {
     async load(instanceId) {
-      const store = getIndexedDBStore()
-      if (!store)
-        return normalizeProViewManagementStorageState<TSnapshot>()
-      let loaded = normalizeProViewManagementStorageState<TSnapshot>()
-      await enqueueIndexedDBWrite(instanceId, async () => {
-        const current = await get<
-          Partial<ProViewManagementStorageState<TSnapshot>>
-        >(instanceId, store)
-        loaded = normalizeProViewManagementStorageState(current)
-      })
-      return loaded
+      // SSR 或没有 IndexedDB 时，toolkit 会返回 undefined，这里再补成空视图状态。
+      const current = await viewStateStore.get<
+        Partial<ProViewManagementStorageState<TSnapshot>>
+      >(instanceId)
+      return normalizeProViewManagementStorageState(current)
     },
     update(instanceId, recipe) {
-      const store = getIndexedDBStore()
-      if (!store)
-        return Promise.resolve()
-      return enqueueIndexedDBWrite(
+      // recipe 始终对着清洗后的完整状态执行，避免旧记录缺字段时把脏数据写回去。
+      return viewStateStore.update<ProViewManagementStorageState<TSnapshot>>(
         instanceId,
-        () =>
-          update<ProViewManagementStorageState<TSnapshot>>(
-            instanceId,
-            (current) => recipe(normalizeProViewManagementStorageState(current)),
-            store,
-          ),
+        (current) => recipe(normalizeProViewManagementStorageState(current)),
       )
     },
   }
-}
-
-/** 创建按 instanceId 分组的 Promise 队列。 */
-function createStorageWriteQueue(): StorageWriteQueue {
-  const queueTails = new Map<string, Promise<void>>()
-
-  return (instanceId, action) => {
-    const previous = queueTails.get(instanceId) || Promise.resolve()
-    const operation = previous.catch(() => undefined).then(action)
-    const queueTail = operation.then(
-      () => undefined,
-      () => undefined,
-    )
-    queueTails.set(instanceId, queueTail)
-    void queueTail.then(() => {
-      if (queueTails.get(instanceId) === queueTail)
-        queueTails.delete(instanceId)
-    })
-    return operation
-  }
-}
-
-/** 懒创建 idb-keyval Store；SSR 或不支持 IndexedDB 时返回 null。 */
-function getIndexedDBStore() {
-  if (typeof indexedDB === 'undefined')
-    return null
-  indexedDBStore ||= createStore(DB_NAME, STATE_STORE)
-  return indexedDBStore
 }

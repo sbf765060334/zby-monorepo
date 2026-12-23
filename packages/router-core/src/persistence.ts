@@ -7,10 +7,11 @@
  */
 import type { StoreApi } from 'zustand/vanilla'
 
+import { createStorageWriteQueue } from '@zby/toolkit'
+
 import type { RouteRegistry } from './registry'
 import {
   createIndexedDBRouterStorageAdapter,
-  createStorageWriteQueue,
   normalizeRouterStorageState,
 } from './storage'
 import {
