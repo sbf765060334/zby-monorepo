@@ -8,6 +8,7 @@ const DemoPage = lazyPage(() => import('./pages/DemoPage'))
 const InputNumberRangePlayground = lazyPage(
   () => import('./pages/InputNumberRangePlayground'),
 )
+const MultiInputPlayground = lazyPage(() => import('./pages/MultiInputPlayground'))
 const ProViewManagementPlayground = lazyPage(
   () => import('./pages/ProViewManagementPlayground'),
 )
@@ -289,6 +290,11 @@ export const appRouters: ProLayoutRoute[] = [
         path: '/demo/ui/input-range-input',
         title: menuTitle('demo.ui.inputRange', '数字范围'),
         element: InputNumberRangePlayground,
+      },
+      {
+        path: '/demo/ui/multi-input',
+        title: menuTitle('demo.ui.multiInput', '多值输入'),
+        element: MultiInputPlayground,
       },
       {
         path: '/demo/ui/scroll-area',

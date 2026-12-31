@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   getAutoWidthKind,
   getSelectMeasurePlan,
-  resolveAutoWidthMaxTagCount,
+  resolveAutoWidthTagProps,
   resolveInlineSearchControlStyle,
 } from '../search-control-layout'
 import type { SearchSizeToken } from '../search-control-layout'
@@ -71,6 +71,7 @@ const COMPACT_TOKEN: SearchSizeToken = {
 describe('getAutoWidthKind', () => {
   it('whitelists input, picker and select families', () => {
     expect(getAutoWidthKind('Input')).toBe('input')
+    expect(getAutoWidthKind('MultiInput')).toBe('input')
     expect(getAutoWidthKind('Input.Password')).toBe('input')
     expect(getAutoWidthKind('Search')).toBe('input')
     expect(getAutoWidthKind('DatePicker')).toBe('picker')
@@ -296,7 +297,7 @@ describe('resolveInlineSearchControlStyle', () => {
     expect(style?.minWidth).toBe(0)
   })
 
-  it('keeps an explicit maxWidth while still measuring the preferred width', () => {
+  it('keeps an explicit maxWidth without adding an automatic width', () => {
     const style = resolveInlineSearchControlStyle(
       'select',
       { options: LABEL_OPTIONS, style: { maxWidth: 240 } },
@@ -305,9 +306,7 @@ describe('resolveInlineSearchControlStyle', () => {
       'Select',
     )
 
-    expect(style?.maxWidth).toBe(240)
-    expect(style?.width).toBeTypeOf('number')
-    expect(style?.minWidth).toBe(0)
+    expect(style).toEqual({ maxWidth: 240 })
   })
 
   it('keeps input width aligned with affix chrome instead of select padding', () => {
@@ -455,7 +454,7 @@ describe('resolveInlineSearchControlStyle', () => {
     const text = 8 * TOKEN.fontSize
     const padding = (TOKEN.paddingSM - TOKEN.lineWidth) * 2
     const separator = TOKEN.fontSize + 2 + TOKEN.paddingXS * 2
-    const suffix = TOKEN.fontSize + Math.floor(TOKEN.paddingXS / 2)
+    const suffix = TOKEN.fontSize + TOKEN.paddingXS
     const borders = TOKEN.lineWidth * 2
     const style = resolveInlineSearchControlStyle(
       'picker',
@@ -492,35 +491,233 @@ describe('resolveInlineSearchControlStyle', () => {
     expect(single?.width).toBe(Math.ceil(2 * TOKEN.fontSize + extra + 1))
     expect(input?.width).toBe(Math.ceil(4 * TOKEN.fontSize + inlinePad * 2))
   })
-})
 
-describe('resolveAutoWidthMaxTagCount', () => {
-  it.each(['multiple', 'tags'])('turns responsive into the selected count for mode=%s', (mode) => {
-    expect(
-      resolveAutoWidthMaxTagCount(
-        { maxTagCount: 'responsive', mode, options: LABEL_OPTIONS },
-        ['east', 'urgent', 'bonded', 'fragile'],
-      ),
-    ).toBe(4)
+  it('measures MultiInput tags after blur instead of summing raw text only', () => {
+    const values = ['PO001', 'PO002']
+    const textWidth = resolveInlineSearchControlStyle(
+      'input',
+      { allowClear: true },
+      values,
+      TOKEN,
+      'Input',
+    )?.width as number
+    const tagWidth = resolveInlineSearchControlStyle(
+      'input',
+      { allowClear: true },
+      values,
+      TOKEN,
+      'MultiInput',
+    )?.width as number
+    const editingWidth = resolveInlineSearchControlStyle(
+      'input',
+      { allowClear: true },
+      values,
+      TOKEN,
+      'MultiInput',
+      undefined,
+      true,
+    )?.width as number
+
+    expect(tagWidth).toBeGreaterThan(textWidth)
+    expect(tagWidth).toBeGreaterThan(editingWidth)
   })
 
-  it('keeps numeric maxTagCount and explicit widths', () => {
-    expect(
-      resolveAutoWidthMaxTagCount({ maxTagCount: 1, mode: 'multiple', options: LABEL_OPTIONS }, [
-        'east',
-        'urgent',
-      ]),
-    ).toBe(1)
-    expect(
-      resolveAutoWidthMaxTagCount(
-        {
-          maxTagCount: 'responsive',
-          mode: 'multiple',
-          options: LABEL_OPTIONS,
-          style: { width: 280 },
-        },
-        ['east', 'urgent'],
-      ),
-    ).toBe('responsive')
+  it('reserves a MultiInput prefix in both editing and tag states', () => {
+    const values = ['PO001', 'PO002']
+    const withoutPrefix = resolveInlineSearchControlStyle(
+      'input',
+      { allowClear: true },
+      values,
+      TOKEN,
+      'MultiInput',
+    )?.width as number
+    const withPrefix = resolveInlineSearchControlStyle(
+      'input',
+      { allowClear: true, prefix: '$' },
+      values,
+      TOKEN,
+      'MultiInput',
+    )?.width as number
+    const editingWithPrefix = resolveInlineSearchControlStyle(
+      'input',
+      { allowClear: true, prefix: '$' },
+      values,
+      TOKEN,
+      'MultiInput',
+      undefined,
+      true,
+      'PO001, PO002',
+    )?.width as number
+
+    expect(withPrefix).toBeGreaterThan(withoutPrefix)
+    expect(editingWithPrefix).toBeGreaterThan(
+      resolveInlineSearchControlStyle(
+        'input',
+        { allowClear: true },
+        values,
+        TOKEN,
+        'MultiInput',
+        undefined,
+        true,
+        'PO001, PO002',
+      )?.width as number,
+    )
+  })
+
+  it('measures a custom MultiInput overflow label', () => {
+    const values = ['PO001', 'PO002', 'PO003']
+    const defaultWidth = resolveInlineSearchControlStyle(
+      'input',
+      { maxTagCount: 1 },
+      values,
+      TOKEN,
+      'MultiInput',
+    )?.width as number
+    const customWidth = resolveInlineSearchControlStyle(
+      'input',
+      { maxTagCount: 1, maxTagPlaceholder: 'more hidden values' },
+      values,
+      TOKEN,
+      'MultiInput',
+    )?.width as number
+
+    expect(customWidth).toBeGreaterThan(defaultWidth)
+    const byValue = resolveInlineSearchControlStyle(
+      'input',
+      { maxTagCount: 1, maxTagPlaceholder: (items: { value: string }[]) => items[0].value === 'PO002' ? 'more hidden values' : '?' },
+      values,
+      TOKEN,
+      'MultiInput',
+    )
+    expect(byValue?.width).toBe(customWidth)
+  })
+
+  it('measures MultiInput composition before the first array is emitted', () => {
+    const text = '订单号'.repeat(10)
+    const width = (value?: string[]) =>
+      resolveInlineSearchControlStyle('input', {}, value, TOKEN, 'MultiInput', undefined, true, text)?.width
+    expect(width()).toBe(width([text]))
+    expect(width([])).toBe(width([text]))
+  })
+
+  it('measures only visible MultiInput values and remove icons', () => {
+    const width = (props: Record<string, boolean>, items = ['A', 'B']) =>
+      resolveInlineSearchControlStyle('input', props, items, TOKEN, 'MultiInput')?.width as number
+    expect(width({ deduplicate: true }, ['A', 'A', 'B'])).toBe(width({}))
+    expect(width({ readOnly: true })).toBe(width({}) - 20)
+    expect(width({ disabled: true })).toBe(width({ readOnly: true }))
+  })
+
+  it('uses the MultiInput size when measuring text', () => {
+    const values = ['PO2026010001', 'PO2026010002']
+    const middle = resolveInlineSearchControlStyle(
+      'input',
+      {},
+      values,
+      { ...TOKEN, controlPaddingHorizontalSM: 8, fontSizeLG: 16 },
+      'MultiInput',
+      'middle',
+      true,
+      'PO2026010001, PO2026010002',
+    )?.width as number
+    const large = resolveInlineSearchControlStyle(
+      'input',
+      { size: 'large' },
+      values,
+      { ...TOKEN, controlPaddingHorizontalSM: 8, fontSizeLG: 16 },
+      'MultiInput',
+      'middle',
+      true,
+      'PO2026010001, PO2026010002',
+    )?.width as number
+    const small = resolveInlineSearchControlStyle(
+      'input',
+      { size: 'small' },
+      values,
+      { ...TOKEN, controlPaddingHorizontalSM: 8, fontSizeLG: 16 },
+      'MultiInput',
+      'middle',
+      true,
+      'PO2026010001, PO2026010002',
+    )?.width as number
+
+    expect(large).toBeGreaterThan(middle)
+    expect(small).toBe(middle - 2 * (TOKEN.paddingSM - TOKEN.paddingXS))
+  })
+})
+
+describe('resolveAutoWidthTagProps', () => {
+  const value = ['east', 'urgent', 'bonded', 'fragile']
+  const responsive = { mode: 'multiple', maxTagCount: 'responsive', options: LABEL_OPTIONS }
+
+  it('keeps the transition override from empty to first selection', () => {
+    for (const selected of [[], ['east']]) {
+      expect(resolveAutoWidthTagProps(responsive, selected, true)).toEqual({ 'data-responsive-tags': true })
+    }
+  })
+
+  it('measures large tags with the effective font size without enlarging the arrow', () => {
+    const token = { ...TOKEN, fontSizeLG: 16 }
+    const width = (size?: string, providerSize?: string) =>
+      resolveInlineSearchControlStyle('select', { ...responsive, size }, value.slice(0, 2), token, 'Select', providerSize)?.width
+
+    expect(width()).toBe(158)
+    expect(width('large')).toBe(166)
+    expect(width(undefined, 'large')).toBe(166)
+    expect(width('middle', 'large')).toBe(158)
+  })
+
+  it('reserves the text prefix and its margins without double counting the placeholder inset', () => {
+    const props = { ...responsive, prefix: '客户', placeholder: '标签' }
+    const width = (selected: string[], token: SearchSizeToken) =>
+      resolveInlineSearchControlStyle('select', props, selected, token, 'Select')?.width
+
+    expect(width(value.slice(0, 2), TOKEN)).toBe(198)
+    expect(width([], TOKEN)).toBe(103)
+    expect(width(value.slice(0, 2), COMPACT_TOKEN)).toBe(167)
+  })
+
+  it('uses labelInValue text, then the matching option or raw value for missing labels', () => {
+    const props = { ...responsive, labelInValue: true }
+    const selected = [
+      { label: '自定义名称', value: 'east' },
+      { label: 0, value: 'zero' },
+      { value: 'urgent' },
+      { value: 'other' },
+    ]
+    expect(getSelectMeasurePlan(props, selected, 'Select')?.labels)
+      .toEqual(['自定义名称', '0', '加急', 'other'])
+  })
+
+  it.each(['multiple', 'tags'])('keeps explicit responsive settings in %s mode', (mode) => {
+    const props = { mode, maxTagCount: 'responsive', options: LABEL_OPTIONS }
+    const merged = { ...props, ...resolveAutoWidthTagProps(props, value, true) }
+
+    expect(merged).toHaveProperty('data-responsive-tags', true)
+    expect(merged.maxTagCount).toBe('responsive')
+    expect(getSelectMeasurePlan(merged, value, 'Select')).toEqual({
+      labels: ['华东', '加急', '保税', '易碎'],
+      mode: 'tags',
+      restCount: 0,
+    })
+    expect(resolveInlineSearchControlStyle(
+      'select',
+      { ...merged, style: { maxWidth: 160 } },
+      value,
+      TOKEN,
+      'Select',
+    )).toEqual({ maxWidth: 160 })
+  })
+
+  it.each([undefined, 0, 1])('leaves maxTagCount=%s untouched', (maxTagCount) => {
+    expect(resolveAutoWidthTagProps({ mode: 'multiple', maxTagCount }, value, true)).toEqual({})
+  })
+
+  it('leaves explicit widths and other auto-width selectors unchanged', () => {
+    const props = { mode: 'multiple', maxTagCount: 'responsive', style: { width: 280 } }
+    expect(resolveAutoWidthTagProps(props, value, true)).toEqual({})
+    expect(resolveAutoWidthTagProps({ ...props, style: { maxWidth: 280 } }, value, true)).toEqual({})
+    expect(resolveAutoWidthTagProps({ multiple: true, maxTagCount: 'responsive' }, value, false))
+      .toEqual({})
   })
 })

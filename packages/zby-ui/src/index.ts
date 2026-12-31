@@ -38,6 +38,8 @@ export type {
   InputNumberRangeProps,
   InputNumberRangeValue,
 } from './components/input-number-range'
+export { MultiInput } from './components/multi-input'
+export type { MultiInputProps } from './components/multi-input'
 export {
   mergeLocales,
   toIntlResources,

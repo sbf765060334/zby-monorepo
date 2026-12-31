@@ -124,3 +124,22 @@ export default function SettlementTable() {
 未配置小数位选项时，仍使用 `valueType.precision ?? fieldProps.precision ?? 2` 同时设置最小、最大小数位。`intlProps` 中显式配置的小数位优先于 `precision`；只传最小位数时，最大位数至少为该值；只传最大位数时，最小位数最多为该值。只有隐式的默认位数会被调整，同时显式指定最小位数大于最大位数时由原生 Intl 抛出 `RangeError`。其他非法选项也保留 Intl 的校验行为。
 
 `currency`、`locale` 继续使用 `valueType`、`fieldProps`、默认值的优先级；默认币种为 `CNY`、地区为 `zh-CN`。货币符号由 `showSymbol`、`moneySymbol` 控制，自定义前缀由 `fieldProps.customSymbol` 控制。三种符号模式都支持 `intlProps`；其中的 `style`、`currency` 不覆盖金额列原有币种和符号控制。其他选项（例如分组、符号展示、有效数字等）按 Intl 原生规则生效。
+
+# ProTable 筛选控件宽度与过渡
+
+筛选胶囊内的控件分为**自适应筛选控件**与**自管宽度控件**两类。
+
+## 内置自适应筛选控件
+
+当 `filters[].render` 返回以下内置控件且未显式指定 `style.width` 或 `style.maxWidth` 时，ProTable 会根据当前值与占位符自动计算展示宽度，并在控件根节点统一施加宽度过渡（离散状态变化平滑过渡，连续打字、容器缩放、主题密度切换与标签折叠校准期间瞬时到位，同时尊重主题 `motion: false` 与系统 `prefers-reduced-motion` 设置）：
+
+| 类别 | 内置组件 | 宽度与过渡规则 |
+| --- | --- | --- |
+| 输入类 | `Input`、`Input.Password`、`Input.Search`、`Input.TextArea`、`MultiInput` | 写入计算后的 `width`，上限 `maxWidth: '100%'`；`MultiInput` 聚焦/失焦切标签、清空或重置时平滑过渡，连续输入时即时跟手 |
+| 选择类 | `Select`、`Cascader`、`TreeSelect` | 按选中项或标签数量计算 `width`，上限 `maxWidth: '100%'`；多选 `Select` 在未溢出时统一过渡，空间不足自动折叠为汇总标签 |
+| 日期与时间类 | `DatePicker`、`DatePicker.RangePicker`、`TimePicker`、`TimePicker.RangePicker` | 写入 `minWidth` 而不锁死 `width`，保证面板悬停预选日期时不裁切文字；有值与清空切换时平滑过渡 `min-width` |
+
+## 显式宽度与自管宽度控件
+
+- **显式让位**：对任意自适应筛选控件显式传入 `style={{ width: ... }}` 或 `style={{ maxWidth: ... }}` 时，ProTable 退出自动宽度计算与统一宽度过渡，完全以调用方样式为准。
+- **自管宽度控件**：不在上述内置清单中的控件（如 `Switch`、`Radio.Group`、`InputNumber`、自定义组件以及业务对 antd 控件的二次封装组件）均按原样透传，仅合入 `aria-labelledby` 与筛选项禁用态 `disabled`，不参与自动宽度计算与过渡，也不会输出运行时警告。若需固定或自定义宽度，请在组件自身或 `style.width` 中控制。

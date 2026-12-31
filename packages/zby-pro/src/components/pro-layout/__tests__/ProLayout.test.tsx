@@ -1243,7 +1243,7 @@ describe('ReactRouterProLayout', () => {
 
     act(() => router.jumpTo('/dashboard'))
     fireEvent.click(screen.getByRole('button', { name: '固定页签：工作台' }))
-    expect(await screen.findByText('最多钉住1个标签，请先取消一个钉住标签')).toBeTruthy()
+    expect(await screen.findByText('最多可固定 1 个页签，请先取消固定一个页签')).toBeTruthy()
     expect(router.getState().fixedSet).toEqual(['/orders/list'])
   })
 

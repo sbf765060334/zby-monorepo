@@ -68,7 +68,6 @@ export type ProTableBooleanTagTextResolverConfig = ProTableSearchTagFallbackConf
 }
 
 const DEFAULT_EMPTY_TEXT = ''
-const DEFAULT_MULTIPLE_SEPARATOR = '、'
 const DEFAULT_PATH_SEPARATOR = ' / '
 const DEFAULT_RANGE_SEPARATOR = ' ~ '
 const DEFAULT_DATE_FORMAT = 'YYYY-MM-DD'
@@ -128,6 +127,11 @@ function pathToKey(path: unknown[]) {
   return path.map(valueToKey).join(PATH_KEY_SEPARATOR)
 }
 
+// 解析器可能在组件外创建并长期复用，分隔符在渲染时读取当前语言。
+function TagValueSeparator() {
+  return useIntl().getMessage('zby.pro.table.tagValueSeparator', '、')
+}
+
 function joinNodes(nodes: ReactNode[], separator: ReactNode): ReactNode {
   if (nodes.length === 0) {
     return DEFAULT_EMPTY_TEXT
@@ -137,7 +141,9 @@ function joinNodes(nodes: ReactNode[], separator: ReactNode): ReactNode {
     return nodes[0]
   }
 
-  return nodes.flatMap((node, index) => (index === 0 ? [node] : [separator, node]))
+  return nodes.flatMap((node, index) => index === 0
+    ? [node]
+    : [separator ?? createElement(TagValueSeparator, { key: index }), node])
 }
 
 function joinWithOverflow(nodes: ReactNode[], separator: ReactNode): ReactNode {
@@ -269,7 +275,7 @@ function createOptionResolver(
   config: ProTableOptionTagTextResolverConfig,
 ): ProTableSearchTagTextResolver<any> {
   const labelMap = buildOptionLabelMap(config.options, config.fieldNames)
-  const separator = config.separator ?? DEFAULT_MULTIPLE_SEPARATOR
+  const separator = config.separator
 
   const resolveOne = (value: unknown): ReactNode => {
     if (isEmptyValue(value)) {
@@ -368,7 +374,7 @@ function formatDateLike(value: unknown, format: string, config: ProTableSearchTa
 export function createPrimitiveTagTextResolver(
   config: ProTablePrimitiveTagTextResolverConfig = {},
 ): ProTableSearchTagTextResolver<any> {
-  const separator = config.separator ?? DEFAULT_MULTIPLE_SEPARATOR
+  const separator = config.separator
 
   return ((value: unknown) => {
     if (isEmptyTagValue(value)) {
@@ -397,7 +403,7 @@ export function createCascaderTagTextResolver(
 ): ProTableSearchTagTextResolver<any> {
   const { pathMap, valuePathMap } = buildCascaderPathIndex(config.options, config.fieldNames)
   const pathSeparator = config.pathSeparator ?? DEFAULT_PATH_SEPARATOR
-  const multipleSeparator = config.multipleSeparator ?? DEFAULT_MULTIPLE_SEPARATOR
+  const multipleSeparator = config.multipleSeparator
 
   const resolvePath = (pathValue: unknown): ReactNode => {
     if (!Array.isArray(pathValue)) {
@@ -454,7 +460,7 @@ function createDateLikeResolver(
   defaultFormat: string,
 ): ProTableSearchTagTextResolver<any> {
   const format = config.format ?? defaultFormat
-  const separator = config.separator ?? DEFAULT_MULTIPLE_SEPARATOR
+  const separator = config.separator
 
   return ((value: unknown) => {
     if (isEmptyTagValue(value)) {
@@ -478,7 +484,7 @@ function createRangeDateLikeResolver(
 ): ProTableSearchTagTextResolver<any> {
   const format = config.format ?? defaultFormat
   const rangeSeparator = config.rangeSeparator ?? DEFAULT_RANGE_SEPARATOR
-  const multipleSeparator = config.multipleSeparator ?? DEFAULT_MULTIPLE_SEPARATOR
+  const multipleSeparator = config.multipleSeparator
 
   const resolveRange = (rangeValue: unknown): ReactNode => {
     if (!Array.isArray(rangeValue)) {

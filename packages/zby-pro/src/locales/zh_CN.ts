@@ -1,4 +1,5 @@
 import type { ZbyLocalePack } from '@zby/ui'
+import { DEFAULT_THEME_PROMPT, DEFAULT_THEME_PROMPT_LEAD } from '../locale/theme-seed-defaults'
 
 /**
  * @zby/pro 的简体中文文案。
@@ -92,6 +93,7 @@ const zhCN = {
         booleanFalse: '否',
         tagOverflow: '等{{count}}项',
         tagLabelSeparator: '：',
+        tagValueSeparator: '、',
       },
       layout: {
         title: '控制台',
@@ -130,7 +132,7 @@ const zhCN = {
           configCancel: '取消',
           configInvalid: '配置需要是 JSON 对象',
           configNote: '左侧面板用于调节常用种子。主题配置是一份完整的 Seed Token 预设，可以一次写入更多种子，而不必逐项在面板中调整。请使用扁平 JSON，不要包裹 token，也不要写入暗色或紧凑算法；明暗与密度仍由主题开关控制。',
-          configPromptLead: '如需借助主流 AI 生成方案，请使用「一键复制提示词」。复制后请自行修改提示词末尾的风格描述，再交给模型，即可生成符合目标风格的 Seed Token。生成结果可直接粘贴到编辑器，或通过导入载入。',
+          configPromptLead: DEFAULT_THEME_PROMPT_LEAD,
           configCopyPrompt: '一键复制提示词',
           configCopied: '提示词已复制',
           presets: '预设主题',
@@ -139,7 +141,7 @@ const zhCN = {
           presetMorandi: '莫兰迪柔色',
           presetAcid: '酸性渐变潮流风',
           presetGuofeng: '新中式国风',
-          configPrompt: '你是 Ant Design 主题生成器。请根据文末的风格描述，改写下面这份主题 Token。\n\n只输出一个扁平 JSON 对象。不要使用 Markdown，不要包裹 token，不要输出 algorithm、组件 Token 或解释。不要写入 dark、compact 或 light；明暗与密度仍由主题开关控制。\n键必须与示例完全一致，不要增删，只替换值。颜色种子使用 #RRGGBB。带透明度的文本色、聚光和遮罩使用 rgba()。数值不要带单位。阴影写成 CSS box-shadow 字符串。主色、成功色、警戒色和错误色要彼此可区分。每套梯度从对应种子派生，不要串色。阴影宜轻。\n\n{\n  "colorPrimary": "#1677ff",\n  "colorSuccess": "#52c41a",\n  "colorWarning": "#faad14",\n  "colorError": "#ff4d4f",\n  "colorInfo": "#1677ff",\n  "colorPrimaryBg": "#e6f4ff",\n  "colorPrimaryBgHover": "#bae0ff",\n  "colorPrimaryBorder": "#91caff",\n  "colorPrimaryBorderHover": "#69b1ff",\n  "colorPrimaryHover": "#4096ff",\n  "colorPrimaryActive": "#0958d9",\n  "colorPrimaryText": "#1677ff",\n  "colorPrimaryTextHover": "#4096ff",\n  "colorPrimaryTextActive": "#0958d9",\n  "colorSuccessBg": "#f6ffed",\n  "colorSuccessBgHover": "#d9f7be",\n  "colorSuccessBorder": "#b7eb8f",\n  "colorSuccessBorderHover": "#95de64",\n  "colorSuccessHover": "#73d13d",\n  "colorSuccessActive": "#389e0d",\n  "colorSuccessText": "#52c41a",\n  "colorSuccessTextHover": "#73d13d",\n  "colorSuccessTextActive": "#389e0d",\n  "colorWarningBg": "#fffbe6",\n  "colorWarningBgHover": "#fff1b8",\n  "colorWarningBorder": "#ffe58f",\n  "colorWarningBorderHover": "#ffd666",\n  "colorWarningHover": "#ffc53d",\n  "colorWarningActive": "#d48806",\n  "colorWarningText": "#faad14",\n  "colorWarningTextHover": "#ffc53d",\n  "colorWarningTextActive": "#d48806",\n  "colorErrorBg": "#fff2f0",\n  "colorErrorBgHover": "#ffccc7",\n  "colorErrorBorder": "#ffa39e",\n  "colorErrorBorderHover": "#ff7875",\n  "colorErrorHover": "#ff7875",\n  "colorErrorActive": "#d9363e",\n  "colorErrorText": "#ff4d4f",\n  "colorErrorTextHover": "#ff7875",\n  "colorErrorTextActive": "#d9363e",\n  "colorInfoBg": "#e6f4ff",\n  "colorInfoBgHover": "#bae0ff",\n  "colorInfoBorder": "#91caff",\n  "colorInfoBorderHover": "#69b1ff",\n  "colorInfoHover": "#4096ff",\n  "colorInfoActive": "#0958d9",\n  "colorInfoText": "#1677ff",\n  "colorInfoTextHover": "#4096ff",\n  "colorInfoTextActive": "#0958d9",\n  "colorText": "rgba(0, 0, 0, 0.88)",\n  "colorTextSecondary": "rgba(0, 0, 0, 0.65)",\n  "colorTextTertiary": "rgba(0, 0, 0, 0.45)",\n  "colorTextQuaternary": "rgba(0, 0, 0, 0.25)",\n  "colorTextDisabled": "rgba(0, 0, 0, 0.25)",\n  "colorBgContainer": "#ffffff",\n  "colorBgElevated": "#ffffff",\n  "colorBgLayout": "#f5f5f5",\n  "colorBgSpotlight": "rgba(0, 0, 0, 0.85)",\n  "colorBgMask": "rgba(0, 0, 0, 0.45)",\n  "colorBorder": "#d9d9d9",\n  "colorBorderSecondary": "#f0f0f0",\n  "borderRadius": 6,\n  "borderRadiusXS": 2,\n  "borderRadiusSM": 4,\n  "borderRadiusLG": 8,\n  "fontSize": 14,\n  "padding": 16,\n  "paddingSM": 12,\n  "paddingLG": 24,\n  "margin": 16,\n  "marginSM": 12,\n  "marginLG": 24,\n  "boxShadow": "0 6px 16px 0 rgba(0, 0, 0, 0.08)",\n  "boxShadowSecondary": "0 6px 16px 0 rgba(0, 0, 0, 0.08)"\n}\n\n风格描述：轻奢极简，低饱和中性色，品牌色偏岩灰蓝，圆角克制，字号保持 14。',
+          configPrompt: DEFAULT_THEME_PROMPT,
           followPrimary: '使用主色',
           color: '颜色',
           size: '尺寸',
@@ -223,9 +225,9 @@ const zhCN = {
           closeOthers: '关闭其他页签',
           closeFailed: '页签关闭失败，请稍后重试',
           closeBatchFailed: '有页签未能关闭',
-          maxFixedTabs: '最多钉住{{count}}个标签，请先取消一个钉住标签',
-          unfixedBeforeFixed: '非固定标签不能拖动到固定标签之前',
-          fixedAfterUnfixed: '固定标签不能拖动到非固定标签之后',
+          maxFixedTabs: '最多可固定 {{count}} 个页签，请先取消固定一个页签',
+          unfixedBeforeFixed: '未固定的页签不能拖到固定页签之前',
+          fixedAfterUnfixed: '固定页签不能拖到未固定的页签之后',
         },
         favorites: {
           title: '收藏的菜单（{{count}}）',

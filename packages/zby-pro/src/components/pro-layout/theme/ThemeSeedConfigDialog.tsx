@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createJSONEditor, Mode } from 'vanilla-jsoneditor'
 
 import type { Content } from 'vanilla-jsoneditor'
+import { DEFAULT_THEME_PROMPT, DEFAULT_THEME_PROMPT_LEAD } from '../../../locale/theme-seed-defaults'
 import ProModal from '../../pro-modal'
 import { THEME_SEED_PRESETS } from './themeSeedPresets'
 
@@ -152,7 +153,7 @@ export default function ThemeSeedConfigDialog(props: {
           <p>
             {intl.getMessage(
               'zby.pro.layout.seed.configPromptLead',
-              '如需借助主流 AI 生成方案，请使用「一键复制提示词」。复制后请自行修改提示词末尾的风格描述，再交给模型，即可生成符合目标风格的 Seed Token。',
+              DEFAULT_THEME_PROMPT_LEAD,
             )}
           </p>
           <div className={`${root}-config-presets`}>
@@ -161,7 +162,7 @@ export default function ThemeSeedConfigDialog(props: {
               onClick={() => {
                 copyPrompt(intl.getMessage(
                   'zby.pro.layout.seed.configPrompt',
-                  '你是 Ant Design 主题生成器。请根据文末的风格描述，改写下面这份主题 Token。',
+                  DEFAULT_THEME_PROMPT,
                 ))
                 void messageApi.success(intl.getMessage('zby.pro.layout.seed.configCopied', '提示词已复制'))
               }}

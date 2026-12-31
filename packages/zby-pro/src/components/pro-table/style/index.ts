@@ -146,6 +146,26 @@ function genProTableStyle(token: ProTableToken): CSSObject {
           outline: 'none !important',
         },
 
+        // 折叠按实际尺寸计算，避免主题切换时标签内边距过渡干扰测量；根节点宽度过渡由统一类控制。
+        [`${antCls}-select[data-responsive-tags]`]: {
+          [`${antCls}-select-selection-item`]: {
+            transitionProperty: 'height, line-height',
+          },
+        },
+
+        // 所有自适应筛选控件统一在根节点过渡宽度，并响应减少动态效果设置。
+        [`${componentCls}-search-control-auto-width`]: {
+          transition: `width ${token.motionDurationMid} ${token.motionEaseOut}, min-width ${token.motionDurationMid} ${token.motionEaseOut}`,
+
+          [`&${componentCls}-search-control-no-transition`]: {
+            transition: 'none',
+          },
+
+          '@media (prefers-reduced-motion: reduce)': {
+            transition: 'none',
+          },
+        },
+
         [`${antCls}-select-content`]: {
           flexWrap: 'nowrap',
           minWidth: 0,
@@ -218,6 +238,10 @@ function genProTableStyle(token: ProTableToken): CSSObject {
           fieldSizing: 'content',
         },
 
+        [`${antCls}-picker-suffix`]: {
+          marginInlineStart: paddingXS,
+        },
+
         [`${antCls}-picker-active-bar`]: {
           display: 'none',
         },
@@ -231,6 +255,10 @@ function genProTableStyle(token: ProTableToken): CSSObject {
         [`${antCls}-select-disabled ${antCls}-select-placeholder`]: {
           color: colorTextDisabled,
         },
+      },
+
+      [`${componentCls}-search-fields-no-transition ${componentCls}-search-field-control ${componentCls}-search-control-auto-width`]: {
+        transition: 'none',
       },
 
       [`${componentCls}-search-field-disabled`]: {

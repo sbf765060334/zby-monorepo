@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ZbyIntlProvider } from '@zby/intl'
 import { ConfigProvider, DatePicker, Input, Select } from 'antd'
 import type * as ZbyUi from '@zby/ui'
+import { MultiInput } from '@zby/ui'
 
 import { zbyProIntlResources } from '../../../locale/intl-resources'
 import { ProTable, createProTableController } from '..'
@@ -1461,6 +1462,215 @@ describe('ProTable', () => {
     expect(document.querySelector('.ant-pro-table-search-row')).toBeTruthy()
   })
 
+  it('supports MultiInput values in inline filters and writes back string arrays', () => {
+    type MultiQuery = { codes?: string[] }
+    const controller = createProTableController<Row, MultiQuery>({
+      defaultQuery: { codes: ['PO001', 'PO002'] },
+      rowKey: 'id',
+    })
+
+    renderProTable(
+      <ProTable<Row, MultiQuery>
+        controller={controller}
+        columns={[]}
+        filters={[{
+          key: 'codes',
+          label: '采购单号',
+          render: ({ value, setValue }) => (
+            <MultiInput aria-label="采购单号" value={value ?? []} onChange={setValue} />
+          ),
+        }]}
+      />,
+    )
+
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: /采购单号/ })
+    expect(input.value).toBe('PO001, PO002')
+    const wrapper = input.closest('.ant-input-affix-wrapper') as HTMLElement | null
+    const blurredWidth = Number.parseFloat(wrapper?.style.width ?? '')
+    expect(blurredWidth).toBeGreaterThan(0)
+
+    fireEvent.focus(input)
+    const editingWidth = Number.parseFloat(wrapper?.style.width ?? '')
+    expect(editingWidth).toBeLessThan(blurredWidth)
+    fireEvent.change(input, { target: { value: 'PO001, PO003' } })
+    expect(controller.getState().query.codes).toEqual(['PO001', 'PO003'])
+    act(() => controller.setQueryField('codes', ['A']))
+    expect(input.value).toBe('A')
+    expect(Number.parseFloat(wrapper!.style.width)).toBeLessThan(editingWidth)
+    fireEvent.blur(input)
+    expect(wrapper?.textContent).toContain('A')
+  })
+
+  it('applies unified auto-width transition class on control roots and respects explicit widths and self-managed controls', () => {
+    type ControlQuery = {
+      keyword?: string
+      codes?: string[]
+      tags?: string[]
+      date?: string
+      fixed?: string
+      custom?: string
+    }
+    const CustomWrappedInput = ({ value, onChange, className }: {
+      value?: string
+      onChange?: (next: string) => void
+      className?: string
+    }) => (
+      <div data-testid="custom-control" className={className}>
+        <Input value={value} onChange={(event) => onChange?.(event.target.value)} />
+      </div>
+    )
+    const controller = createProTableController<Row, ControlQuery>({
+      defaultQuery: { keyword: 'hello', codes: ['PO001'], tags: ['a'] },
+      rowKey: 'id',
+    })
+
+    renderProTable(
+      <ProTable<Row, ControlQuery>
+        controller={controller}
+        columns={[]}
+        views={false}
+        filters={[
+          {
+            key: 'keyword',
+            label: '关键词',
+            render: ({ value, setValue }) => (
+              <Input
+                allowClear
+                aria-label="关键词"
+                className="caller-input-cls"
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+              />
+            ),
+          },
+          {
+            key: 'codes',
+            label: '单号',
+            render: ({ value, setValue }) => (
+              <MultiInput aria-label="单号" className="caller-multi-cls" value={value ?? []} onChange={setValue} />
+            ),
+          },
+          {
+            key: 'tags',
+            label: '标签',
+            render: ({ value, setValue }) => (
+              <Select
+                mode="multiple"
+                maxTagCount="responsive"
+                className="caller-select-cls"
+                options={[{ label: '甲', value: 'a' }, { label: '乙', value: 'b' }]}
+                value={value}
+                onChange={setValue}
+              />
+            ),
+          },
+          {
+            key: 'date',
+            label: '日期',
+            render: () => <DatePicker className="caller-picker-cls" />,
+          },
+          {
+            key: 'fixed',
+            label: '固定宽',
+            render: ({ value, setValue }) => (
+              <Input
+                aria-label="固定宽"
+                style={{ width: 200 }}
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+              />
+            ),
+          },
+          {
+            key: 'custom',
+            label: '自定义',
+            render: ({ value, setValue }) => <CustomWrappedInput value={value} onChange={setValue} />,
+          },
+        ]}
+      />,
+    )
+
+    const keywordWrapper = screen.getByRole('textbox', { name: /关键词/ }).closest('.ant-input-affix-wrapper') as HTMLElement
+    expect(keywordWrapper.classList.contains('ant-pro-table-search-control-auto-width')).toBe(true)
+    expect(keywordWrapper.classList.contains('caller-input-cls')).toBe(true)
+    expect(keywordWrapper.style.width).toMatch(/^\d+px$/)
+
+    const multiWrapper = screen.getByRole('textbox', { name: /单号/ }).closest('.ant-input-affix-wrapper') as HTMLElement
+    expect(multiWrapper.classList.contains('ant-pro-table-search-control-auto-width')).toBe(true)
+    expect(multiWrapper.classList.contains('caller-multi-cls')).toBe(true)
+    expect(multiWrapper.style.width).toMatch(/^\d+px$/)
+
+    const selectRoot = document.querySelector('.caller-select-cls') as HTMLElement
+    expect(selectRoot.classList.contains('ant-pro-table-search-control-auto-width')).toBe(true)
+    expect(selectRoot.style.width).toMatch(/^\d+px$/)
+
+    const pickerRoot = document.querySelector('.caller-picker-cls') as HTMLElement
+    expect(pickerRoot.classList.contains('ant-pro-table-search-control-auto-width')).toBe(true)
+    expect(pickerRoot.style.width).toBe('')
+    expect(pickerRoot.style.minWidth).toMatch(/^\d+px$/)
+
+    const fixedInput = screen.getByRole('textbox', { name: /固定宽/ })
+    expect(fixedInput.classList.contains('ant-pro-table-search-control-auto-width')).toBe(false)
+    expect(fixedInput.style.width).toBe('200px')
+
+    const customRoot = screen.getByTestId('custom-control')
+    expect(customRoot.classList.contains('ant-pro-table-search-control-auto-width')).toBe(false)
+    expect(customRoot.style.width).toBe('')
+  })
+
+  it('suppresses width transition while typing or switching component size, and keeps transition on discrete updates', async () => {
+    type TypingQuery = { keyword?: string }
+    const controller = createProTableController<Row, TypingQuery>({
+      defaultQuery: { keyword: 'abc' },
+      rowKey: 'id',
+    })
+
+    const renderWithSize = (componentSize: 'small' | 'middle') => (
+      <ZbyIntlProvider locale="zh-CN" resources={zbyProIntlResources}>
+        <ConfigProvider componentSize={componentSize}>
+          <ProTable<Row, TypingQuery>
+            controller={controller}
+            columns={[]}
+            views={false}
+            filters={[{
+              key: 'keyword',
+              label: '关键词',
+              render: ({ value, setValue }) => (
+                <Input
+                  allowClear
+                  aria-label="关键词"
+                  value={value}
+                  onChange={(event) => setValue(event.target.value)}
+                />
+              ),
+            }]}
+          />
+        </ConfigProvider>
+      </ZbyIntlProvider>
+    )
+
+    const { rerender } = render(renderWithSize('middle'))
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: /关键词/ })
+    const wrapper = input.closest('.ant-input-affix-wrapper') as HTMLElement
+    expect(wrapper.classList.contains('ant-pro-table-search-control-no-transition')).toBe(false)
+
+    // 连续键盘输入期间抑制宽度过渡。
+    fireEvent.input(input, { target: { value: 'abcdef' } })
+    fireEvent.change(input, { target: { value: 'abcdef' } })
+    expect(wrapper.classList.contains('ant-pro-table-search-control-no-transition')).toBe(true)
+
+    // 微任务清理后，离散外部赋值恢复宽度过渡。
+    await Promise.resolve()
+    act(() => controller.setQueryField('keyword', 'x'))
+    expect(wrapper.classList.contains('ant-pro-table-search-control-no-transition')).toBe(false)
+
+    // 切换组件尺寸（密度变化场景）时抑制宽度过渡，随后离散变化恢复。
+    rerender(renderWithSize('small'))
+    expect(wrapper.classList.contains('ant-pro-table-search-control-no-transition')).toBe(true)
+    act(() => controller.setQueryField('keyword', 'xyz'))
+    expect(wrapper.classList.contains('ant-pro-table-search-control-no-transition')).toBe(false)
+  })
+
   it('disables a filter without clearing its value and restores interaction when enabled', () => {
     const controller = createProTableController<Row, Query>({
       defaultQuery: { status: 'open' },
@@ -1909,7 +2119,7 @@ describe('ProTable', () => {
     expect(queryRequest).toHaveBeenCalledTimes(1)
   })
 
-  it('uses the current locale for search tag punctuation', async () => {
+  it('uses the current locale for search field and tag punctuation', async () => {
     const controller = createProTableController<Row, Query>({
       defaultQuery: {},
       rowKey: 'id',
@@ -1933,6 +2143,7 @@ describe('ProTable', () => {
         '状态: open',
       ),
     )
+    expect(document.querySelector('.ant-pro-table-search-field-label')?.textContent).toBe('状态: ')
   })
 
   it('orders search tags by the current filter placement', async () => {

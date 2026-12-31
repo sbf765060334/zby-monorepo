@@ -143,6 +143,7 @@ const menuZhCN = {
       actionReveal: '动作展开',
       actionText: '动作文本',
       inputRange: '数字范围',
+      multiInput: '多值输入',
       scrollArea: '滚动组件',
       table: '表格',
       proTable: '高级表格',
@@ -293,6 +294,7 @@ const menuEnUS = {
       actionReveal: 'Reveal',
       actionText: 'Text',
       inputRange: 'Range',
+      multiInput: 'Multi Input',
       scrollArea: 'Scroll',
       table: 'Table',
       proTable: 'Pro table',
@@ -353,6 +355,7 @@ export const playgroundZhCN = {
         actions: '操作',
       },
       filters: {
+        orderNos: '订单号',
         customer: '客户',
         status: '状态',
         label: '标签',
@@ -421,6 +424,7 @@ export const playgroundEnUS = {
         actions: 'Actions',
       },
       filters: {
+        orderNos: 'Order no.',
         customer: 'Customer',
         status: 'Status',
         label: 'Label',
@@ -572,6 +576,7 @@ const menuViVN = {
       actionReveal: 'Mở rộng thao tác',
       actionText: 'Văn bản thao tác',
       inputRange: 'Khoảng số',
+      multiInput: 'Nhập nhiều giá trị',
       scrollArea: 'Vùng cuộn',
       table: 'Bảng',
       proTable: 'Bảng nâng cao',
@@ -715,6 +720,7 @@ const menuMyMM = {
       actionReveal: 'လုပ်ဆောင်ချက်ဖြန့်ပြခြင်း',
       actionText: 'လုပ်ဆောင်ချက်စာသား',
       inputRange: 'ဂဏန်းအပိုင်းအခြား',
+      multiInput: 'တန်ဖိုးများစွာ ထည့်သွင်းရန်',
       scrollArea: 'လှိမ့်ကြည့်အစိတ်အပိုင်း',
       table: 'ဇယား',
       proTable: 'အဆင့်မြင့်ဇယား',
@@ -775,6 +781,7 @@ export const playgroundViVN = {
         actions: 'Thao tác',
       },
       filters: {
+        orderNos: 'Mã đơn hàng',
         customer: 'Khách hàng',
         status: 'Trạng thái',
         label: 'Nhãn',
@@ -843,6 +850,7 @@ export const playgroundMyMM = {
         actions: 'လုပ်ဆောင်ချက်',
       },
       filters: {
+        orderNos: 'အော်ဒါနံပါတ်',
         customer: 'ဖောက်သည်',
         status: 'အခြေအနေ',
         label: 'တံဆိပ်',

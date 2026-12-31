@@ -15,16 +15,25 @@ export type SearchControlFieldNames = {
 
 export type SearchControlProps = {
   'aria-labelledby'?: string
+  className?: string
   disabled?: boolean | [boolean, boolean]
+  deduplicate?: boolean
+  readOnly?: boolean
   allowClear?: unknown
   fieldNames?: SearchControlFieldNames
+  labelInValue?: boolean
   maxTagCount?: unknown
+  maxTagTextLength?: unknown
+  maxTagPlaceholder?: unknown
   mode?: unknown
   multiple?: boolean
   format?: unknown
   options?: unknown
   placeholder?: unknown
+  prefix?: unknown
+  formatter?: unknown
   showTime?: unknown
+  size?: string
   style?: CSSProperties
   treeData?: unknown
 }
@@ -33,7 +42,9 @@ export type SearchSizeToken = {
   controlHeight: number
   fontFamily: string
   fontSize: number
-  /** 范围选择器分隔符按 1em 使用该字号；缺省时按 fontSize + 2。 */
+  controlPaddingHorizontalSM?: number
+  controlPaddingHorizontal?: number
+  /** 大号 Select 和范围选择器分隔符的字号，缺省时按 fontSize + 2。 */
   fontSizeLG?: number
   fontSizeIcon: number
   lineWidth: number
@@ -74,6 +85,7 @@ export function getElementName(type: unknown) {
 export function getAutoWidthKind(name: string): AutoWidthKind | null {
   if (
     name === 'Input' ||
+    name === 'MultiInput' ||
     name === 'Search' ||
     name === 'Password' ||
     name === 'TextArea' ||
@@ -121,8 +133,15 @@ export function getSelectMeasurePlan(
     const items = Array.isArray(value)
       ? value.filter((item) => item != null && item !== '')
       : []
+    const labeled = elementName === 'Select' && hasResponsiveTags(props) && props.labelInValue
     const labels = items
-      .map((item) => formatSelectItem(item, options, names, elementName, true))
+      .map((item) => {
+        const entry = labeled ? asRecord(item) : undefined
+        if (typeof entry?.label === 'string' || typeof entry?.label === 'number') {
+          return String(entry.label)
+        }
+        return formatSelectItem(entry ? entry.value : item, options, names, elementName, true)
+      })
       .filter(Boolean)
     if (labels.length === 0) {
       return undefined
@@ -154,6 +173,7 @@ export function measureContentWidth(
   value: unknown,
   token: SearchSizeToken,
   elementName: string,
+  focused = false,
 ) {
   if (kind === 'select') {
     const plan = getSelectMeasurePlan(props, value, elementName)
@@ -180,6 +200,23 @@ export function measureContentWidth(
     return texts.reduce((sum, text) => sum + measureText(text, token), 0)
   }
 
+  if (elementName === 'MultiInput' && Array.isArray(value)) {
+    if (focused) {
+      const text = typeof props.formatter === 'function'
+        ? props.formatter(value)
+        : value.filter((item) => item != null && item !== '').join(', ')
+      return typeof text === 'string' ? measureText(text, token) : undefined
+    }
+
+    const items = value.filter((item) => item != null && item !== '').map(String)
+    const values = props.deduplicate ? Array.from(new Set(items)) : items
+    if (values.length === 0) {
+      return undefined
+    }
+
+    return measureMultiInputTagListWidth(values, token, props)
+  }
+
   if (Array.isArray(value)) {
     const texts = value
       .map((item) => (item == null || item === '' ? '' : String(item)))
@@ -204,21 +241,40 @@ export function resolveInlineSearchControlStyle(
   value: unknown,
   token: SearchSizeToken,
   elementName: string,
+  componentSize?: string,
+  focused = false,
+  editingText?: string,
 ) {
   const style = props.style
-  if (hasExplicitWidth(style?.width)) {
+  if (hasExplicitWidth(style?.width) || hasExplicitWidth(style?.maxWidth)) {
     return style
   }
 
-  const extra = controlExtraWidth(kind, props, token, elementName)
+  const responsive = elementName === 'Select' && hasResponsiveTags(props)
+  // 大号 Select 只放大文字，箭头和标签间距仍使用原主题尺寸。
+  const effectiveSize = props.size ?? componentSize
+  const textToken = (responsive || elementName === 'MultiInput') && effectiveSize === 'large'
+    ? { ...token, fontSize: token.fontSizeLG ?? token.fontSize + 2 }
+    : token
+  const prefix = responsive ? props.prefix : undefined
+  const prefixWidth = (typeof prefix === 'string' && prefix !== '') || typeof prefix === 'number'
+    ? measureText(String(prefix), textToken) + selectMultipleInset(token) + token.paddingXXS
+    : 0
+  const inputPrefix = kind === 'input' && ((typeof props.prefix === 'string' && props.prefix !== '') || typeof props.prefix === 'number')
+    ? measureText(String(props.prefix), textToken) + token.paddingXXS + (elementName === 'MultiInput' && !focused ? 4 : 0)
+    : 0
+  const extra = controlExtraWidth(kind, props, token, elementName, effectiveSize) + prefixWidth + inputPrefix
   const userMin = toPx(style?.minWidth)
   const minContent = token.fontSize * 2
-  const contentWidth = measureContentWidth(kind, props, value, token, elementName)
-  const placeholderWidth = measurePlaceholderWidth(props.placeholder, token)
+  // 输入法确认前，原文已有内容，查询数组可能仍为空。
+  const displayValue = elementName === 'MultiInput' && focused ? editingText ?? value : value
+  const contentWidth = measureContentWidth(kind, props, displayValue, textToken, elementName, focused)
+  const placeholderWidth = measurePlaceholderWidth(props.placeholder, textToken)
+  // 有前缀时，antd 会取消多选占位符的起始缩进。
   const placeholderInset =
-    kind === 'select' && isMultipleControl(props) ? selectMultiplePlaceholderInset(token) : 0
+    kind === 'select' && isMultipleControl(props) && !prefixWidth ? selectMultipleInset(token) : 0
   const placeholderSlack = kind === 'select' ? SELECT_TAG_LAYOUT_SLACK : 0
-  const autoWidth = hasSearchValue(value)
+  const autoWidth = hasSearchValue(displayValue)
     ? Math.max(
         Math.ceil((contentWidth ?? 0) + (contentWidth ? extra : 0)),
         userMin,
@@ -227,7 +283,7 @@ export function resolveInlineSearchControlStyle(
     : Math.max(
         placeholderWidth != null
           ? Math.ceil(placeholderWidth + extra + placeholderInset + placeholderSlack)
-          : token.controlHeight * 4,
+          : Math.ceil(token.controlHeight * 4 + prefixWidth),
         userMin,
       )
 
@@ -246,16 +302,21 @@ export function resolveInlineSearchControlStyle(
   return nextStyle
 }
 
-export function resolveAutoWidthMaxTagCount(props: SearchControlProps, value: unknown) {
-  if (hasExplicitWidth(props.style?.width) || props.maxTagCount !== 'responsive') {
-    return props.maxTagCount
+function hasResponsiveTags(props: SearchControlProps) {
+  return props.maxTagCount === 'responsive' && (props.mode === 'multiple' || props.mode === 'tags')
+}
+
+export function resolveAutoWidthTagProps(props: SearchControlProps, _value: unknown, isSelect: boolean) {
+  if (hasExplicitWidth(props.style?.width) || hasExplicitWidth(props.style?.maxWidth) || props.maxTagCount !== 'responsive') {
+    return {}
   }
 
-  const total = Array.isArray(value)
-    ? value.filter((item) => item != null && item !== '').length
-    : 0
+  // 原生 Select 保留调用方的 responsive 配置，只添加布局标记。
+  if (isSelect && hasResponsiveTags(props)) {
+    return { 'data-responsive-tags': true }
+  }
 
-  return total > 0 ? total : props.maxTagCount
+  return {}
 }
 
 function isMultipleControl(props: SearchControlProps) {
@@ -407,6 +468,52 @@ function measureTagListWidth(labels: string[], restCount: number, token: SearchS
   return width + SELECT_SEARCH_MIN_WIDTH
 }
 
+function formatMultiInputTagLabel(value: unknown, maxTagTextLength: unknown) {
+  if (value == null || value === '') {
+    return ''
+  }
+
+  const text = String(value)
+  if (typeof maxTagTextLength === 'number' && Number.isFinite(maxTagTextLength) && text.length > maxTagTextLength) {
+    return `${text.slice(0, Math.max(0, Math.floor(maxTagTextLength)))}…`
+  }
+
+  return text
+}
+
+function measureMultiInputTagListWidth(values: string[], token: SearchSizeToken, props: SearchControlProps) {
+  const limit = resolveVisibleTagLimit(props.maxTagCount, values.length)
+  const closable = !props.disabled && !props.readOnly
+  let width = 0
+
+  for (const value of values.slice(0, limit)) {
+    const text = formatMultiInputTagLabel(value, props.maxTagTextLength)
+    width += measureSelectTagWidth(text, token, closable) + (closable ? 0 : token.paddingXXS)
+  }
+
+  if (limit < values.length) {
+    const label = formatMultiInputRestLabel(props.maxTagPlaceholder, values.slice(limit))
+    width += measureSelectTagWidth(label, token, false) + token.paddingXXS
+  }
+
+  return width
+}
+
+function formatMultiInputRestLabel(maxTagPlaceholder: unknown, rest: string[]) {
+  if (typeof maxTagPlaceholder === 'function') {
+    const label = maxTagPlaceholder(rest.map((value) => ({ value, label: value })))
+    if (typeof label === 'string' || typeof label === 'number') {
+      return String(label)
+    }
+  }
+
+  if (typeof maxTagPlaceholder === 'string' || typeof maxTagPlaceholder === 'number') {
+    return String(maxTagPlaceholder)
+  }
+
+  return `+${rest.length}`
+}
+
 function formatRestTagLabel(restCount: number) {
   return `+ ${restCount} ...`
 }
@@ -506,7 +613,7 @@ function selectMultipleStartPad(token: SearchSizeToken) {
   return Math.max((token.controlHeight - itemHeight) / 2 - token.lineWidth, 0)
 }
 
-function selectMultiplePlaceholderInset(token: SearchSizeToken) {
+function selectMultipleInset(token: SearchSizeToken) {
   const itemMargin = Math.floor(token.paddingXXS / 2)
   return Math.max(
     selectInlinePad(token) - selectMultipleStartPad(token) + itemMargin - token.lineWidth * 2,
@@ -520,7 +627,7 @@ function pickerSeparatorWidth(token: SearchSizeToken) {
 }
 
 function pickerSuffixWidth(token: SearchSizeToken) {
-  return token.fontSize + Math.floor(token.paddingXS / 2)
+  return token.fontSize + token.paddingXS
 }
 
 function controlExtraWidth(
@@ -528,6 +635,7 @@ function controlExtraWidth(
   props: SearchControlProps,
   token: SearchSizeToken,
   elementName: string,
+  size?: string,
 ) {
   const inlinePad = selectInlinePad(token)
   const borders = token.lineWidth * 2
@@ -550,6 +658,13 @@ function controlExtraWidth(
 
   if (kind === 'input') {
     const suffixChrome = props.allowClear ? token.fontSizeIcon + token.marginXXS : 0
+    if (elementName === 'MultiInput') {
+      // antd 小号 Input 沿用正常字号，缩小的是水平内边距。
+      const padding = size === 'small'
+        ? token.controlPaddingHorizontalSM ?? token.paddingXS
+        : size === 'large' ? token.controlPaddingHorizontal ?? token.paddingSM : token.paddingSM
+      return Math.max(0, padding - token.lineWidth) * 2 + suffixChrome
+    }
     return inlinePad * 2 + suffixChrome
   }
 

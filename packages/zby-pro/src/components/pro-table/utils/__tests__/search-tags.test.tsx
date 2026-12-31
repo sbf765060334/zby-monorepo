@@ -72,6 +72,32 @@ function field(
 }
 
 describe('search tags', () => {
+  it('updates separators and totals without rebuilding the resolver or changing values', () => {
+    const options = ['A', 'B', 'C', 'D', 'E', 'F']
+    const formatter = createSelectTagTextResolver({ options })
+    const custom = createSelectTagTextResolver({ options, separator: ' | ' })
+    const preview = formatter(options, {})
+    const renderLocale = (locale: string) => (
+      <ZbyIntlProvider locale={locale} resources={zbyProIntlResources}>
+        {preview}
+      </ZbyIntlProvider>
+    )
+    const { container, rerender, unmount } = render(renderLocale('zh-CN'))
+    expect(container.textContent).toBe('A、B、C、D、E等6项')
+    rerender(renderLocale('en-US'))
+    expect(container.textContent).toBe('A, B, C, D, E (6 total)')
+    rerender(renderLocale('vi-VN'))
+    expect(container.textContent).toBe('A, B, C, D, E (tổng cộng 6 mục)')
+    rerender(renderLocale('my-MM'))
+    expect(container.textContent).toBe('A၊ B၊ C၊ D၊ E (စုစုပေါင်း 6 ခု)')
+    unmount()
+
+    expect(textOf(formatter([], {}), 'en-US')).toBe('')
+    expect(textOf(formatter(['A'], {}), 'en-US')).toBe('A')
+    expect(textOf(formatter(['A', 'B'], {}), 'en-US')).toBe('A, B')
+    expect(textOf(custom(options, {}), 'en-US')).toBe('A | B | C | D | E (6 total)')
+  })
+
   it('collects tags from the draft query and uses close when defaultQuery has no value', () => {
     const tags = collectActiveSearchTagItems<Query>(
       [field('status', '状态')],
@@ -145,7 +171,7 @@ describe('search tags', () => {
         formatter(['pending', 'shipping', 'done', 'canceled', 'draft', 'archived'], {}),
         'en-US',
       ),
-    ).toBe('待处理、运输中、已完成、已取消、草稿 and 6 items')
+    ).toBe('待处理, 运输中, 已完成, 已取消, 草稿 (6 total)')
     expect(
       hasSearchTagText(
         resolveSearchTagText(field('status', '状态', { tagTextFormatter: formatter }), 'pending', {}),

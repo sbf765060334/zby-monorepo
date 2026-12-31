@@ -467,7 +467,16 @@ export type ProTableFilter<Query extends ProTableQueryRecord = Record<string, un
     ) => ReactNode
     /** 是否展示该字段的条件 Tag。不传时有文案就展示。 */
     tagVisible?: (value: Query[Key] | undefined, query: Query) => boolean
-    /** 必须返回单一根元素，筛选行才能合入尺寸与 disabled；自定义控件需透传 disabled。 */
+    /**
+     * 必须返回单一根元素，筛选行才能合入尺寸与 `disabled`；自定义控件需自行透传 `disabled`。
+     *
+     * 内置**自适应筛选控件**（未显式指定 `style.width` 或 `style.maxWidth` 时，由 ProTable 自动按内容计算宽度并统一提供宽度过渡）：
+     * `Input`、`Input.Password`、`Input.Search`、`Input.TextArea`、`MultiInput`、
+     * `Select`、`Cascader`、`TreeSelect`、`DatePicker`、`DatePicker.RangePicker`、`TimePicker`、`TimePicker.RangePicker`。
+     *
+     * 其余控件（如 `Switch`、`Radio.Group`、`InputNumber` 或业务二次封装组件）视为**自管宽度控件**，
+     * 按原样透传且不施加自动宽度与过渡，宽度与动画由控件自身或调用方 `style.width` 控制。
+     */
     render: (context: ProTableFilterRenderContext<Query, Key>) => ReactNode
   }
 }[Extract<keyof Query, string>]

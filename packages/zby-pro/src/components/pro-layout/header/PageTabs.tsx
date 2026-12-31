@@ -101,7 +101,7 @@ function PageTabs(props: PageTabsProps) {
                 void messageApi.info(
                   intl.getMessage(
                     'zby.pro.layout.tabs.maxFixedTabs',
-                    '最多钉住{{count}}个标签，请先取消一个钉住标签',
+                    '最多可固定 {{count}} 个页签，请先取消固定一个页签',
                     { count: maxFixedTabCount },
                   ),
                 )
@@ -245,11 +245,11 @@ function PageTabs(props: PageTabsProps) {
             reason === 'unfixedBeforeFixed'
               ? intl.getMessage(
                   'zby.pro.layout.tabs.unfixedBeforeFixed',
-                  '非固定标签不能拖动到固定标签之前',
+                  '未固定的页签不能拖到固定页签之前',
                 )
               : intl.getMessage(
                   'zby.pro.layout.tabs.fixedAfterUnfixed',
-                  '固定标签不能拖动到非固定标签之后',
+                  '固定页签不能拖到未固定的页签之后',
                 ),
           )
         }}

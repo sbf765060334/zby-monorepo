@@ -1,28 +1,20 @@
-import { describe, expect, it } from 'vitest'
+import { describe, it } from 'vitest'
+
+import { checkComponentMessages, checkTranslation, messagesOf } from '../../../../test-utils/locale'
 
 import enUS from '../en_US'
 import myMM from '../my_MM'
 import viVN from '../vi_VN'
 import zhCN from '../zh_CN'
 
-function messageKeys(value: unknown, prefix = ''): string[] {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    return prefix ? [prefix] : []
-
-  return Object.entries(value as Record<string, unknown>).flatMap(([key, child]) => {
-    // 只跳过包根上的语言码。名为 locale 的文案分组仍要参与对齐。
-    if (!prefix && key === 'locale')
-      return []
-    const next = prefix ? `${prefix}.${key}` : key
-    return messageKeys(child, next)
-  })
-}
-
 describe('ui locale packs', () => {
-  it('keeps English, Vietnamese, and Burmese keys aligned with Chinese', () => {
-    const base = messageKeys(zhCN).sort()
-    expect(messageKeys(enUS).sort()).toEqual(base)
-    expect(messageKeys(viVN).sort()).toEqual(base)
-    expect(messageKeys(myMM).sort()).toEqual(base)
+  const base = messagesOf(zhCN)
+
+  it.each([enUS, viVN, myMM])('checks keys, text and variables for $locale', (pack) => {
+    checkTranslation(base, pack)
+  })
+
+  it('checks component keys, Chinese fallbacks and JSX text', () => {
+    checkComponentMessages(new URL('../../components/', import.meta.url), base)
   })
 })

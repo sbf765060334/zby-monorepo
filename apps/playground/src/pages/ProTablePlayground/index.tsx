@@ -17,6 +17,7 @@ import {
   type ProTableQueryRequest,
 } from '@zby/pro'
 import { App, Button, Cascader, DatePicker, Input, Select, Space, Switch, Tag, TimePicker, TreeSelect } from 'antd'
+import { MultiInput } from '@zby/ui'
 import dayjs from 'dayjs'
 import { useMemo, useState } from 'react'
 
@@ -69,6 +70,7 @@ type PlaygroundRow = {
 }
 
 type PlaygroundQuery = {
+  orderNos?: string[]
   customer?: string
   status?: OrderStatus
   createdAt?: [string, string]
@@ -232,10 +234,12 @@ const queryOrders: ProTableQueryRequest<PlaygroundRow, PlaygroundQuery> = async 
   await wait(3000)
 
   const customer = typeof params.customer === 'string' ? params.customer.trim() : ''
+  const orderNos = new Set(params.orderNos ?? [])
   const owner = typeof params.owner === 'string' ? params.owner.trim() : ''
   const createdAt = Array.isArray(params.createdAt) ? params.createdAt : undefined
   const selectedRegions = new Set((params.regionPath ?? []).map((path) => path.join('/')))
   const matched = ALL_ROWS.filter((row) => {
+    if (orderNos.size > 0 && !orderNos.has(row.orderNo)) return false
     if (customer && !row.customer.includes(customer)) return false
     if (params.status && row.status !== params.status) return false
     if (createdAt?.[0] && createdAt[1]) {
@@ -462,6 +466,20 @@ function createColumns(intl: IntlShape): ProTableColumnType<PlaygroundRow>[] {
 function createFilters(intl: IntlShape, disabled: boolean): ProTableFilter<PlaygroundQuery>[] {
   return [
     {
+      key: 'orderNos',
+      label: filterLabel(intl, 'orderNos', '订单号'),
+      tagTextFormatter: createPrimitiveTagTextResolver(),
+      render: ({ value, setValue }) => (
+        <MultiInput
+          allowClear
+          deduplicate
+          placeholder="可粘贴多个订单号"
+          value={value ?? []}
+          onChange={(next) => setValue(next)}
+        />
+      ),
+    },
+    {
       key: 'customer',
       label: filterLabel(intl, 'customer', '客户'),
       tagTextFormatter: createPrimitiveTagTextResolver(),
@@ -498,7 +516,6 @@ function createFilters(intl: IntlShape, disabled: boolean): ProTableFilter<Playg
       render: ({ value, setValue }) => (
         <Select
           allowClear
-          maxTagCount={1}
           mode="multiple"
           options={LABEL_OPTIONS}
           placeholder="标签"
