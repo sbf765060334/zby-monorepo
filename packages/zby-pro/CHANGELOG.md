@@ -1,5 +1,33 @@
 # @zby/pro
 
+## 6.1.0
+
+### Minor Changes
+
+- - components/pro-table/search-region/components/SearchFields.tsx：接入 MultiInput 内置自适应筛选控件，统一在自适应筛选控件根节点挂载过渡类并在连续输入、容器缩放、密度切换与折叠校准期抑制过渡，支持多选 Select 溢出自动响应式折叠与过渡解耦
+  - components/pro-table/search-region/search-control-layout.ts：新增 MultiInput 文本与标签双态测宽、Select 大号字号/前缀/labelInValue 测宽及响应式标记辅助，将日期后缀测宽间距与 paddingXS 对齐
+  - components/pro-table/style/index.ts：统一自适应筛选控件根节点 width/min-width 过渡并兼容 prefers-reduced-motion，移除响应式 Select 对宽度过渡的高权重覆盖，将日期筛选后缀左侧间距调整为 paddingXS
+  - components/pro-table/interface.ts：更新 ProTableFilter.render 注释，明确内置自适应筛选控件清单与自管宽度控件边界
+  - components/pro-table/README.md：新增筛选控件宽度与过渡说明及内置控件对照表
+  - components/pro-table/utils/tag-label-resolver.ts：多值筛选标签分隔符改为在渲染时按当前语言环境动态读取
+  - components/pro-table/**tests**/ProTable.test.tsx：补充 MultiInput 内联筛选、根节点宽度过渡类、显式宽度让位、自管宽度控件及输入/密度抑制过渡回归测试
+  - components/pro-table/search-region/**tests**/search-control-layout.test.ts：补充 MultiInput、Select 响应式标签/前缀/大号字号及日期后缀间距测算单测
+  - components/pro-table/utils/**tests**/search-tags.test.tsx：补充多语言切换下多值标签分隔符动态更新测试
+  - components/pro-layout/header/PageTabs.tsx：统一页签固定上限与拖拽限制提示的默认文案表达
+  - components/pro-layout/theme/ThemeSeedConfigDialog.tsx：复用抽离的主题提示词默认常量
+  - components/pro-layout/**tests**/ProLayout.test.tsx：同步更新固定页签上限提示文案断言
+  - locale/theme-seed-defaults.ts：抽离主题种子配置提示词与引导语默认值常量
+  - locales/zh_CN.ts：同步页签提示文案、引用主题提示词默认常量并补充筛选多值分隔符资源
+  - locales/en_US.ts：更新页签、主题与筛选标点英文译文并补充多值分隔符资源
+  - locales/vi_VN.ts：校对并完善越南语译文与筛选多值分隔符资源
+  - locales/my_MM.ts：校对并完善缅甸语译文与筛选多值分隔符资源
+  - locales/**tests**/keys.test.ts：切换为共用多语言键、插值变量与译文质量校验工具
+
+### Patch Changes
+
+- Updated dependencies
+  - @zby/ui@0.7.0
+
 ## 6.0.2
 
 ### Patch Changes

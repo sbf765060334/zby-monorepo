@@ -1,5 +1,18 @@
 # @zby/ui
 
+## 0.7.0
+
+### Minor Changes
+
+- - index.ts：导出 MultiInput 组件与 MultiInputProps 类型
+  - components/multi-input/index.tsx：新增 MultiInput 多值输入组件，聚焦编辑筛选原文、失焦展示标签，支持 Excel 粘贴解析、自定义分隔符、去重、格式化回填与受控/非受控模式
+  - components/multi-input/TagDisplay.tsx：新增标签展示与响应式折叠实现，支持 maxTagCount、maxTagTextLength、maxTagPlaceholder、tagRender 与单项删除
+  - components/multi-input/values.ts：新增分隔符解析、去重、粘贴规范化与按项删除原文工具
+  - components/multi-input/index.zh-CN.md：补充 MultiInput 中文使用文档
+  - components/multi-input/index.en-US.md：补充 MultiInput 英文使用文档
+  - components/multi-input/**tests**/index.test.tsx：新增 MultiInput 解析、粘贴、去重、标签折叠与回填单元测试
+  - locales/**tests**/keys.test.ts：切换为共用多语言键与译文质量校验工具
+
 ## 0.6.4
 
 ### Patch Changes
